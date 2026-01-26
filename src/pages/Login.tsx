@@ -1,185 +1,143 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Eye, EyeOff, Loader2, Sparkles } from "lucide-react";
+import { authApi } from "@/lib/api";
 import { useToast } from "@/hooks/use-toast";
-import { Eye, EyeOff, ArrowLeft } from "lucide-react";
 
 const Login = () => {
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
-  const [mode, setMode] = useState<"login" | "request">("login");
-  const { toast } = useToast();
   const navigate = useNavigate();
+  const { toast } = useToast();
+  const [showPassword, setShowPassword] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [formData, setFormData] = useState({
+    email: "",
+    password: "",
+  });
 
-  const handleLogin = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setIsLoading(true);
+    setLoading(true);
 
-    // Simulating login - replace with actual auth logic
-    setTimeout(() => {
-      if (email && password) {
-        toast({
-          title: "Login realizado com sucesso!",
-          description: "Bem-vinda ao painel administrativo.",
-        });
-        navigate("/admin");
-      } else {
-        toast({
-          title: "Erro no login",
-          description: "Por favor, verifique suas credenciais.",
-          variant: "destructive",
-        });
-      }
-      setIsLoading(false);
-    }, 1000);
+    try {
+      const response = await authApi.login(formData.email, formData.password);
+      
+      localStorage.setItem("token", response.token);
+      localStorage.setItem("user", JSON.stringify(response.user));
+      
+      toast({
+        title: "Bem-vinda!",
+        description: `Login realizado com sucesso, ${response.user.name}`,
+      });
+      
+      navigate("/admin");
+    } catch (error: any) {
+      toast({
+        title: "Erro no login",
+        description: error.message || "Credenciais inválidas. Tente novamente.",
+        variant: "destructive",
+      });
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const handleRequestAccess = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setIsLoading(true);
-
-    setTimeout(() => {
-      toast({
-        title: "Solicitação enviada!",
-        description: "Um administrador irá analisar sua solicitação em breve.",
-      });
-      setMode("login");
-      setEmail("");
-      setPassword("");
-      setIsLoading(false);
-    }, 1000);
+  // Demo login for development
+  const handleDemoLogin = () => {
+    localStorage.setItem("token", "demo-token");
+    localStorage.setItem("user", JSON.stringify({ name: "Admin Demo", email: "admin@musaspa.com" }));
+    toast({ title: "Modo Demo", description: "Logado como administrador demo" });
+    navigate("/admin");
   };
 
   return (
-    <div className="min-h-screen bg-noir flex items-center justify-center p-4">
-      {/* Decorative elements */}
-      <div className="absolute top-0 right-0 w-96 h-96 bg-primary/5 rounded-full blur-3xl" />
-      <div className="absolute bottom-0 left-0 w-64 h-64 bg-primary/5 rounded-full blur-3xl" />
+    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-background via-primary/5 to-background p-4">
+      <div className="w-full max-w-md space-y-8">
+        {/* Logo */}
+        <div className="text-center">
+          <div className="flex items-center justify-center gap-2 mb-2">
+            <Sparkles className="h-8 w-8 text-primary" />
+            <h1 className="text-4xl font-serif font-medium text-foreground">Musa Spa</h1>
+          </div>
+          <p className="text-muted-foreground">Sistema de Gestão</p>
+        </div>
 
-      <div className="w-full max-w-md relative z-10">
-        {/* Back button */}
-        <Link
-          to="/"
-          className="inline-flex items-center text-cream/60 hover:text-cream mb-8 transition-colors"
-        >
-          <ArrowLeft className="mr-2 h-4 w-4" />
-          Voltar ao site
-        </Link>
-
-        <Card className="bg-cream/5 border-cream/10 shadow-elegant">
-          <CardHeader className="text-center">
-            <div className="flex justify-center mb-4">
-              <span className="text-4xl font-serif font-semibold tracking-wider text-gold-gradient">
-                MUSA
-              </span>
-              <span className="ml-2 text-lg font-sans text-cream/60 tracking-widest self-end mb-1">
-                SP
-              </span>
-            </div>
-            <CardTitle className="text-2xl font-serif text-cream">
-              {mode === "login" ? "Área Administrativa" : "Solicitar Acesso"}
-            </CardTitle>
-            <CardDescription className="text-cream/60">
-              {mode === "login"
-                ? "Entre com suas credenciais para acessar o painel"
-                : "Preencha os dados para solicitar acesso"}
-            </CardDescription>
+        {/* Login Card */}
+        <Card className="shadow-card border-0">
+          <CardHeader className="space-y-1 text-center">
+            <CardTitle className="text-2xl font-serif">Entrar</CardTitle>
+            <CardDescription>Digite suas credenciais para acessar o sistema</CardDescription>
           </CardHeader>
-          <CardContent>
-            <form onSubmit={mode === "login" ? handleLogin : handleRequestAccess} className="space-y-4">
+          <form onSubmit={handleSubmit}>
+            <CardContent className="space-y-4">
               <div className="space-y-2">
-                <Label htmlFor="email" className="text-cream/80">
-                  E-mail
-                </Label>
+                <Label htmlFor="email">E-mail</Label>
                 <Input
                   id="email"
                   type="email"
                   placeholder="seu@email.com"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="bg-cream/5 border-cream/20 text-cream placeholder:text-cream/40 focus:border-primary"
+                  value={formData.email}
+                  onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                   required
+                  disabled={loading}
                 />
               </div>
-
               <div className="space-y-2">
-                <Label htmlFor="password" className="text-cream/80">
-                  Senha
-                </Label>
+                <Label htmlFor="password">Senha</Label>
                 <div className="relative">
                   <Input
                     id="password"
                     type={showPassword ? "text" : "password"}
                     placeholder="••••••••"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    className="bg-cream/5 border-cream/20 text-cream placeholder:text-cream/40 focus:border-primary pr-10"
+                    value={formData.password}
+                    onChange={(e) => setFormData({ ...formData, password: e.target.value })}
                     required
+                    disabled={loading}
                   />
-                  <button
+                  <Button
                     type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="absolute right-0 top-0 h-full px-3 hover:bg-transparent"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-cream/60 hover:text-cream"
                   >
-                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                  </button>
+                    {showPassword ? (
+                      <EyeOff className="h-4 w-4 text-muted-foreground" />
+                    ) : (
+                      <Eye className="h-4 w-4 text-muted-foreground" />
+                    )}
+                  </Button>
                 </div>
               </div>
-
-              {mode === "request" && (
-                <div className="space-y-2">
-                  <Label htmlFor="name" className="text-cream/80">
-                    Nome completo
-                  </Label>
-                  <Input
-                    id="name"
-                    type="text"
-                    placeholder="Seu nome"
-                    className="bg-cream/5 border-cream/20 text-cream placeholder:text-cream/40 focus:border-primary"
-                    required
-                  />
-                </div>
-              )}
-
-              <Button
-                type="submit"
-                variant="gold"
-                className="w-full"
-                size="lg"
-                disabled={isLoading}
-              >
-                {isLoading
-                  ? "Carregando..."
-                  : mode === "login"
-                  ? "Entrar"
-                  : "Solicitar Acesso"}
+            </CardContent>
+            <CardFooter className="flex flex-col gap-4">
+              <Button type="submit" variant="gold" className="w-full" disabled={loading}>
+                {loading ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    Entrando...
+                  </>
+                ) : (
+                  "Entrar"
+                )}
               </Button>
-            </form>
-
-            <div className="mt-6 text-center">
-              {mode === "login" ? (
-                <button
-                  onClick={() => setMode("request")}
-                  className="text-sm text-cream/60 hover:text-primary transition-colors"
-                >
-                  Não tem acesso? <span className="underline">Solicitar cadastro</span>
-                </button>
-              ) : (
-                <button
-                  onClick={() => setMode("login")}
-                  className="text-sm text-cream/60 hover:text-primary transition-colors"
-                >
-                  Já tem acesso? <span className="underline">Fazer login</span>
-                </button>
-              )}
-            </div>
-          </CardContent>
+              <Button type="button" variant="outline" className="w-full" onClick={handleDemoLogin} disabled={loading}>
+                Entrar como Demo
+              </Button>
+              <p className="text-xs text-center text-muted-foreground">
+                Para acesso demo, use: admin@musaspa.com / admin123
+              </p>
+            </CardFooter>
+          </form>
         </Card>
+
+        {/* Footer */}
+        <p className="text-center text-sm text-muted-foreground">
+          &copy; {new Date().getFullYear()} Musa Spa & Estética. Todos os direitos reservados.
+        </p>
       </div>
     </div>
   );

@@ -27,7 +27,7 @@ const Contact = () => {
                 <div>
                   <h3 className="font-medium text-foreground mb-1">Endereço</h3>
                   <p className="text-muted-foreground">
-                    Alameda Rio Negro, 1000 - Alphaville<br />
+                    Condomínio Centro Comercial Alphaville - Calçada dos Crisântemos - Alphaville Comercial<br />
                     Barueri - SP
                   </p>
                 </div>
@@ -39,7 +39,7 @@ const Contact = () => {
                 </div>
                 <div>
                   <h3 className="font-medium text-foreground mb-1">Telefone</h3>
-                  <p className="text-muted-foreground">(11) 99999-9999</p>
+                  <p className="text-muted-foreground">(11) 94979-1718</p>
                 </div>
               </div>
 
@@ -63,7 +63,7 @@ const Contact = () => {
                 <div>
                   <h3 className="font-medium text-foreground mb-1">Instagram</h3>
                   <a 
-                    href="https://instagram.com/musasp" 
+                    href="https://www.instagram.com/musaspaoficial?utm_source=ig_web_button_share_sheet&igsh=ZDNlZDc0MzIxNw=="
                     target="_blank" 
                     rel="noopener noreferrer"
                     className="text-primary hover:underline"
@@ -76,7 +76,7 @@ const Contact = () => {
 
             <div className="mt-10">
               <a
-                href="https://wa.me/5511999999999?text=Olá! Gostaria de agendar uma visita"
+                href="https://wa.me/5511949791718?text=Olá! Gostaria de agendar uma visita"
                 target="_blank"
                 rel="noopener noreferrer"
               >
@@ -92,7 +92,7 @@ const Contact = () => {
           <div className="relative">
             <div className="h-full min-h-[400px] bg-muted rounded-2xl overflow-hidden shadow-elegant">
               <iframe
-                src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3658.0876087856597!2d-46.84955!3d-23.5040556!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x94cf02283df5e3c5%3A0x7f0c0c0c0c0c0c0c!2sAlphaville%2C%20Barueri%20-%20SP!5e0!3m2!1spt-BR!2sbr!4v1234567890"
+                src="https://www.google.com/maps?q=Condom%C3%ADnio+Centro+Comercial+Alphaville+-+Cal%C3%A7ada+dos+Cris%C3%A2ntemos+-+Alphaville+Comercial,+Barueri+-+SP,+06453-008&output=embed"
                 width="100%"
                 height="100%"
                 style={{ border: 0, minHeight: "400px" }}

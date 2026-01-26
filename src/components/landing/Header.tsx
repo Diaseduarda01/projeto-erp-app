@@ -48,7 +48,7 @@ const Header = () => {
               </Button>
             </Link>
             <a
-              href="https://wa.me/5511999999999?text=Olá! Gostaria de agendar um horário"
+              href="https://wa.me/5511949791718?text=Olá! Gostaria de agendar um horário"
               target="_blank"
               rel="noopener noreferrer"
             >
@@ -92,7 +92,7 @@ const Header = () => {
                   </Button>
                 </Link>
                 <a
-                  href="https://wa.me/5511999999999?text=Olá! Gostaria de agendar um horário"
+                  href="https://wa.me/5511949791718?text=Olá! Gostaria de agendar um horário"
                   target="_blank"
                   rel="noopener noreferrer"
                 >

@@ -22,7 +22,7 @@ const Footer = () => {
             </p>
             <div className="flex gap-4">
               <a
-                href="https://instagram.com/musasp"
+                href="https://www.instagram.com/musaspaoficial?utm_source=ig_web_button_share_sheet&igsh=ZDNlZDc0MzIxNw=="
                 target="_blank"
                 rel="noopener noreferrer"
                 className="w-10 h-10 bg-cream/10 rounded-full flex items-center justify-center hover:bg-primary transition-colors"
@@ -38,7 +38,7 @@ const Footer = () => {
                 <Facebook className="w-5 h-5" />
               </a>
               <a
-                href="https://wa.me/5511999999999"
+                href="https://wa.me/5511949791718"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="w-10 h-10 bg-cream/10 rounded-full flex items-center justify-center hover:bg-primary transition-colors"
@@ -79,9 +79,9 @@ const Footer = () => {
           <div>
             <h4 className="font-serif text-lg font-medium mb-4">Contato</h4>
             <ul className="space-y-3 text-cream/60">
-              <li>Alameda Rio Negro, 1000</li>
-              <li>Alphaville - Barueri/SP</li>
-              <li>(11) 99999-9999</li>
+              <li>Condomínio Centro Comercial Alphaville - Calçada dos Crisântemos - Alphaville Comercial</li>  
+              <li>Barueri - SP</li>
+              <li>(11) 94979-1718</li>
               <li>contato@musasp.com.br</li>
             </ul>
           </div>

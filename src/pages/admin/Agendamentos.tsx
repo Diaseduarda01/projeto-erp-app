@@ -2,617 +2,169 @@ import { useState, useMemo } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
-import { Calendar, Plus, ChevronLeft, ChevronRight, Clock, MoreHorizontal, Pencil, Trash2, Check, X } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Plus, MoreHorizontal, Calendar as CalendarIcon, Clock, User, Check, ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
+import { format, startOfMonth, endOfMonth, eachDayOfInterval, isSameDay, isSameMonth, addMonths, subMonths, startOfWeek, endOfWeek, parseISO } from "date-fns";
+import { ptBR } from "date-fns/locale";
 import { cn } from "@/lib/utils";
-import { ScrollArea } from "@/components/ui/scroll-area";
+import { useAppointments, useClients, useServices, useRooms, useTimeSlots } from "@/hooks/useApi";
+import { useToast } from "@/hooks/use-toast";
+import type { Appointment } from "@/lib/api";
 
-const rooms = ["Sala 1", "Sala 2"];
-const services = [
-  "Limpeza de Pele",
-  "Detox Facial",
-  "Massagem Relaxante",
-  "Massagem Modeladora",
-  "Drenagem Linfática",
-];
-
-interface Appointment {
-  id: number;
-  date: Date;
-  time: string;
-  client: string;
-  service: string;
-  room: string;
-  status: "confirmado" | "pendente" | "cancelado";
-}
-
-// Mock appointments com datas variadas para demonstração
-const generateMockAppointments = (): Appointment[] => {
-  const today = new Date();
-  const appointments: Appointment[] = [
-    { id: 1, date: new Date(today), time: "09:00", client: "Maria Silva", service: "Limpeza de Pele", room: "Sala 1", status: "confirmado" },
-    { id: 2, date: new Date(today), time: "10:30", client: "Ana Costa", service: "Detox Facial", room: "Sala 2", status: "pendente" },
-    { id: 3, date: new Date(today), time: "11:00", client: "Juliana Santos", service: "Massagem Relaxante", room: "Sala 1", status: "confirmado" },
-    { id: 4, date: new Date(today), time: "14:00", client: "Carla Oliveira", service: "Limpeza de Pele", room: "Sala 2", status: "confirmado" },
-    { id: 5, date: new Date(today), time: "15:30", client: "Patricia Lima", service: "Massagem Modeladora", room: "Sala 1", status: "pendente" },
-  ];
-
-  // Adicionar agendamentos para outros dias da semana e mês
-  for (let i = 1; i <= 30; i++) {
-    const date = new Date(today);
-    date.setDate(today.getDate() + i);
-    
-    if (i % 2 === 0) {
-      appointments.push({
-        id: 100 + i,
-        date: new Date(date),
-        time: "10:00",
-        client: `Cliente ${i}`,
-        service: services[i % services.length],
-        room: rooms[i % rooms.length],
-        status: i % 3 === 0 ? "pendente" : "confirmado",
-      });
-    }
-    if (i % 3 === 0) {
-      appointments.push({
-        id: 200 + i,
-        date: new Date(date),
-        time: "14:30",
-        client: `Cliente ${i + 50}`,
-        service: services[(i + 1) % services.length],
-        room: rooms[(i + 1) % rooms.length],
-        status: "confirmado",
-      });
-    }
-  }
-
-  // Adicionar agendamentos para dias anteriores também
-  for (let i = 1; i <= 10; i++) {
-    const date = new Date(today);
-    date.setDate(today.getDate() - i);
-    
-    appointments.push({
-      id: 300 + i,
-      date: new Date(date),
-      time: "11:00",
-      client: `Cliente Passado ${i}`,
-      service: services[i % services.length],
-      room: rooms[i % rooms.length],
-      status: "confirmado",
-    });
-  }
-
-  return appointments;
+const statusConfig = {
+  PENDENTE: { label: "Pendente", color: "bg-yellow-100 text-yellow-700 border-yellow-200" },
+  CONFIRMADO: { label: "Confirmado", color: "bg-green-100 text-green-700 border-green-200" },
+  REALIZADO: { label: "Realizado", color: "bg-blue-100 text-blue-700 border-blue-200" },
+  CANCELADO: { label: "Cancelado", color: "bg-red-100 text-red-700 border-red-200" },
 };
 
-const timeSlots = [
-  "09:00", "09:30", "10:00", "10:30", "11:00", "11:30",
-  "14:00", "14:30", "15:00", "15:30", "16:00", "16:30", "17:00", "17:30", "18:00"
-];
-
-const weekDays = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
-const weekDaysFull = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
-
 const Agendamentos = () => {
-  const [appointments, setAppointments] = useState<Appointment[]>(generateMockAppointments());
-  const [view, setView] = useState<"day" | "week" | "month">("day");
-  const [selectedDate, setSelectedDate] = useState(new Date());
+  const { appointments, loading, createAppointment, updateAppointmentStatus, refetch } = useAppointments();
+  const { clients } = useClients();
+  const { services } = useServices();
+  const { data: rooms } = useRooms();
+  const { data: timeSlots } = useTimeSlots();
+  const [selectedDate, setSelectedDate] = useState<Date>(new Date());
+  const [currentMonth, setCurrentMonth] = useState<Date>(new Date());
   const [isDialogOpen, setIsDialogOpen] = useState(false);
-  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
-  const [editingAppointment, setEditingAppointment] = useState<Appointment | null>(null);
-  const [appointmentToDelete, setAppointmentToDelete] = useState<Appointment | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [viewMode, setViewMode] = useState<"calendar" | "list">("calendar");
+  const { toast } = useToast();
 
-  // Form state
   const [formData, setFormData] = useState({
-    client: "",
-    service: "",
-    date: "",
-    time: "",
-    room: "",
+    clientId: 0, serviceId: 0, date: format(new Date(), "yyyy-MM-dd"), time: "", room: "", notes: "",
   });
 
-  // Funções auxiliares para datas
-  const isSameDay = (date1: Date, date2: Date) => {
-    return (
-      date1.getDate() === date2.getDate() &&
-      date1.getMonth() === date2.getMonth() &&
-      date1.getFullYear() === date2.getFullYear()
-    );
-  };
+  // Calcula os dias do mês atual para exibição no calendário
+  const calendarDays = useMemo(() => {
+    const monthStart = startOfMonth(currentMonth);
+    const monthEnd = endOfMonth(currentMonth);
+    const calStart = startOfWeek(monthStart, { weekStartsOn: 0 });
+    const calEnd = endOfWeek(monthEnd, { weekStartsOn: 0 });
+    return eachDayOfInterval({ start: calStart, end: calEnd });
+  }, [currentMonth]);
 
-  const getWeekDates = (date: Date) => {
-    const start = new Date(date);
-    const day = start.getDay();
-    start.setDate(start.getDate() - day);
-    
-    const dates = [];
-    for (let i = 0; i < 7; i++) {
-      const d = new Date(start);
-      d.setDate(start.getDate() + i);
-      dates.push(d);
-    }
-    return dates;
-  };
-
-  const getMonthDates = (date: Date) => {
-    const year = date.getFullYear();
-    const month = date.getMonth();
-    
-    const firstDay = new Date(year, month, 1);
-    const lastDay = new Date(year, month + 1, 0);
-    
-    const startDate = new Date(firstDay);
-    startDate.setDate(startDate.getDate() - firstDay.getDay());
-    
-    const dates = [];
-    const current = new Date(startDate);
-    
-    while (current <= lastDay || dates.length % 7 !== 0) {
-      dates.push(new Date(current));
-      current.setDate(current.getDate() + 1);
-    }
-    
-    return dates;
-  };
-
-  const getAppointmentsForDate = (date: Date) => {
-    return appointments.filter((apt) => isSameDay(apt.date, date));
-  };
-
-  const weekDates = useMemo(() => getWeekDates(selectedDate), [selectedDate]);
-  const monthDates = useMemo(() => getMonthDates(selectedDate), [selectedDate]);
-
-  const formatDate = (date: Date) => {
-    return date.toLocaleDateString("pt-BR", {
-      weekday: "long",
-      day: "numeric",
-      month: "long",
-      year: "numeric",
+  // Agrupa agendamentos por data
+  const appointmentsByDate = useMemo(() => {
+    const map = new Map<string, Appointment[]>();
+    appointments.forEach((apt) => {
+      const key = apt.date;
+      if (!map.has(key)) map.set(key, []);
+      map.get(key)!.push(apt);
     });
+    return map;
+  }, [appointments]);
+
+  // Agendamentos do dia selecionado
+  const selectedDayAppointments = useMemo(() => {
+    const key = format(selectedDate, "yyyy-MM-dd");
+    return appointmentsByDate.get(key) || [];
+  }, [selectedDate, appointmentsByDate]);
+
+  // Estatísticas
+  const stats = useMemo(() => ({
+    today: appointments.filter((a) => a.date === format(new Date(), "yyyy-MM-dd")).length,
+    confirmed: appointments.filter((a) => a.status === "CONFIRMADO").length,
+    pending: appointments.filter((a) => a.status === "PENDENTE").length,
+  }), [appointments]);
+
+  const handlePrevMonth = () => setCurrentMonth(subMonths(currentMonth, 1));
+  const handleNextMonth = () => setCurrentMonth(addMonths(currentMonth, 1));
+  const handleToday = () => {
+    setCurrentMonth(new Date());
+    setSelectedDate(new Date());
   };
 
-  const formatWeekRange = (dates: Date[]) => {
-    const start = dates[0];
-    const end = dates[6];
-    const startStr = start.toLocaleDateString("pt-BR", { day: "numeric", month: "short" });
-    const endStr = end.toLocaleDateString("pt-BR", { day: "numeric", month: "short", year: "numeric" });
-    return `${startStr} - ${endStr}`;
-  };
-
-  const formatMonthYear = (date: Date) => {
-    return date.toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
-  };
-
-  const navigateDate = (direction: number) => {
-    const newDate = new Date(selectedDate);
-    if (view === "day") {
-      newDate.setDate(newDate.getDate() + direction);
-    } else if (view === "week") {
-      newDate.setDate(newDate.getDate() + direction * 7);
-    } else {
-      newDate.setMonth(newDate.getMonth() + direction);
-    }
-    setSelectedDate(newDate);
-  };
-
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case "confirmado":
-        return "bg-green-100 text-green-700 border-green-200";
-      case "pendente":
-        return "bg-yellow-100 text-yellow-700 border-yellow-200";
-      case "cancelado":
-        return "bg-red-100 text-red-700 border-red-200";
-      default:
-        return "bg-muted text-muted-foreground";
+  const handleDayClick = (day: Date) => {
+    setSelectedDate(day);
+    if (!isSameMonth(day, currentMonth)) {
+      setCurrentMonth(day);
     }
   };
 
-  const isToday = (date: Date) => {
-    const today = new Date();
-    return isSameDay(date, today);
-  };
-
-  const isCurrentMonth = (date: Date) => {
-    return date.getMonth() === selectedDate.getMonth();
-  };
-
-  // CRUD handlers
-  const handleOpenDialog = (appointment?: Appointment) => {
-    if (appointment) {
-      setEditingAppointment(appointment);
-      const dateStr = appointment.date.toISOString().split('T')[0];
-      setFormData({
-        client: appointment.client,
-        service: appointment.service,
-        date: dateStr,
-        time: appointment.time,
-        room: appointment.room,
-      });
-    } else {
-      setEditingAppointment(null);
-      const dateStr = selectedDate.toISOString().split('T')[0];
-      setFormData({
-        client: "",
-        service: "",
-        date: dateStr,
-        time: "",
-        room: "",
-      });
+  const handleSaveAppointment = async () => {
+    if (!formData.clientId || !formData.serviceId || !formData.date || !formData.time || !formData.room) {
+      toast({ title: "Erro", description: "Preencha todos os campos obrigatórios.", variant: "destructive" });
+      return;
     }
-    setIsDialogOpen(true);
-  };
-
-  const handleSaveAppointment = () => {
-    const appointmentDate = new Date(formData.date + 'T12:00:00');
-    
-    if (editingAppointment) {
-      setAppointments(
-        appointments.map((apt) =>
-          apt.id === editingAppointment.id
-            ? {
-                ...apt,
-                client: formData.client,
-                service: formData.service,
-                date: appointmentDate,
-                time: formData.time,
-                room: formData.room,
-              }
-            : apt
-        )
-      );
-    } else {
-      const newAppointment: Appointment = {
-        id: Math.max(...appointments.map((a) => a.id), 0) + 1,
-        client: formData.client,
-        service: formData.service,
-        date: appointmentDate,
+    setSaving(true);
+    try {
+      await createAppointment({
+        clientId: formData.clientId,
+        serviceId: formData.serviceId,
+        date: formData.date,
         time: formData.time,
         room: formData.room,
-        status: "pendente",
-      };
-      setAppointments([...appointments, newAppointment]);
-    }
-    setIsDialogOpen(false);
-  };
-
-  const handleDeleteAppointment = () => {
-    if (appointmentToDelete) {
-      setAppointments(appointments.filter((apt) => apt.id !== appointmentToDelete.id));
-      setIsDeleteDialogOpen(false);
-      setAppointmentToDelete(null);
+        notes: formData.notes,
+      });
+      toast({ title: "Agendamento criado!", description: "O agendamento foi salvo com sucesso." });
+      setIsDialogOpen(false);
+      setFormData({ clientId: 0, serviceId: 0, date: format(selectedDate, "yyyy-MM-dd"), time: "", room: "", notes: "" });
+      refetch();
+    } catch (error) {
+      toast({ title: "Erro", description: "Não foi possível criar o agendamento.", variant: "destructive" });
+    } finally {
+      setSaving(false);
     }
   };
 
-  const handleUpdateStatus = (appointmentId: number, status: "confirmado" | "pendente" | "cancelado") => {
-    setAppointments(
-      appointments.map((apt) =>
-        apt.id === appointmentId ? { ...apt, status } : apt
-      )
-    );
+  const handleStatusChange = async (apt: Appointment, status: string) => {
+    try {
+      await updateAppointmentStatus(apt.id, status);
+      toast({ title: "Status atualizado!", description: `Agendamento ${statusConfig[status as keyof typeof statusConfig]?.label}` });
+    } catch (error) {
+      toast({ title: "Erro", description: "Não foi possível atualizar o status.", variant: "destructive" });
+    }
   };
 
-  // Renderização da visualização por dia
-  const renderDayView = () => (
-    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-      {rooms.map((room) => (
-        <Card key={room} className="shadow-card">
-          <CardHeader className="pb-3">
-            <CardTitle className="text-lg font-serif flex items-center gap-2">
-              <div className="w-3 h-3 bg-primary rounded-full" />
-              {room}
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-3">
-              {getAppointmentsForDate(selectedDate)
-                .filter((apt) => apt.room === room)
-                .sort((a, b) => a.time.localeCompare(b.time))
-                .map((apt) => (
-                  <div
-                    key={apt.id}
-                    className="flex items-center gap-4 p-4 bg-muted/50 rounded-lg hover:bg-muted transition-colors"
-                  >
-                    <div className="flex items-center gap-2 min-w-[60px]">
-                      <Clock className="h-4 w-4 text-muted-foreground" />
-                      <span className="text-sm font-medium">{apt.time}</span>
-                    </div>
-                    <div className="flex-1">
-                      <p className="text-sm font-medium text-foreground">{apt.client}</p>
-                      <p className="text-xs text-muted-foreground">{apt.service}</p>
-                    </div>
-                    <span
-                      className={cn(
-                        "text-xs px-2 py-1 rounded-full border capitalize",
-                        getStatusColor(apt.status)
-                      )}
-                    >
-                      {apt.status}
-                    </span>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" size="icon" className="h-8 w-8">
-                          <MoreHorizontal className="h-4 w-4" />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuItem onClick={() => handleOpenDialog(apt)}>
-                          <Pencil className="mr-2 h-4 w-4" />
-                          Editar
-                        </DropdownMenuItem>
-                        {apt.status !== "confirmado" && (
-                          <DropdownMenuItem onClick={() => handleUpdateStatus(apt.id, "confirmado")}>
-                            <Check className="mr-2 h-4 w-4 text-green-600" />
-                            Confirmar
-                          </DropdownMenuItem>
-                        )}
-                        {apt.status !== "cancelado" && (
-                          <DropdownMenuItem onClick={() => handleUpdateStatus(apt.id, "cancelado")}>
-                            <X className="mr-2 h-4 w-4 text-red-600" />
-                            Cancelar
-                          </DropdownMenuItem>
-                        )}
-                        <DropdownMenuItem
-                          className="text-destructive"
-                          onClick={() => {
-                            setAppointmentToDelete(apt);
-                            setIsDeleteDialogOpen(true);
-                          }}
-                        >
-                          <Trash2 className="mr-2 h-4 w-4" />
-                          Excluir
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </div>
-                ))}
-              {getAppointmentsForDate(selectedDate).filter((apt) => apt.room === room).length === 0 && (
-                <p className="text-sm text-muted-foreground text-center py-8">
-                  Nenhum agendamento para esta sala
-                </p>
-              )}
-            </div>
-          </CardContent>
-        </Card>
-      ))}
-    </div>
-  );
+  const formatTime = (time: string) => time?.substring(0, 5) || time;
 
-  // Renderização da visualização por semana
-  const renderWeekView = () => (
-    <Card className="shadow-card overflow-hidden">
-      <CardContent className="p-0">
-        <div className="overflow-x-auto">
-          <div className="min-w-[800px]">
-            {/* Header com dias da semana */}
-            <div className="grid grid-cols-8 border-b">
-              <div className="p-3 border-r bg-muted/50">
-                <span className="text-sm font-medium text-muted-foreground">Horário</span>
-              </div>
-              {weekDates.map((date, index) => (
-                <div
-                  key={index}
-                  className={cn(
-                    "p-3 text-center border-r last:border-r-0",
-                    isToday(date) && "bg-primary/10"
-                  )}
-                >
-                  <p className="text-xs text-muted-foreground">{weekDays[index]}</p>
-                  <p
-                    className={cn(
-                      "text-lg font-semibold",
-                      isToday(date) && "text-primary"
-                    )}
-                  >
-                    {date.getDate()}
-                  </p>
-                </div>
-              ))}
-            </div>
-
-            {/* Time slots */}
-            <ScrollArea className="h-[500px]">
-              {timeSlots.map((time) => (
-                <div key={time} className="grid grid-cols-8 border-b last:border-b-0">
-                  <div className="p-2 border-r bg-muted/30 flex items-center justify-center">
-                    <span className="text-xs font-medium text-muted-foreground">{time}</span>
-                  </div>
-                  {weekDates.map((date, dayIndex) => {
-                    const dayAppointments = getAppointmentsForDate(date).filter(
-                      (apt) => apt.time === time
-                    );
-                    return (
-                      <div
-                        key={dayIndex}
-                        className={cn(
-                          "p-1 border-r last:border-r-0 min-h-[60px]",
-                          isToday(date) && "bg-primary/5"
-                        )}
-                      >
-                        {dayAppointments.map((apt) => (
-                          <div
-                            key={apt.id}
-                            className={cn(
-                              "p-1.5 rounded text-xs mb-1 cursor-pointer hover:opacity-80 transition-opacity",
-                              apt.status === "confirmado"
-                                ? "bg-green-100 border-l-2 border-green-500"
-                                : apt.status === "pendente"
-                                ? "bg-yellow-100 border-l-2 border-yellow-500"
-                                : "bg-red-100 border-l-2 border-red-500"
-                            )}
-                          >
-                            <p className="font-medium truncate">{apt.client}</p>
-                            <p className="text-muted-foreground truncate">{apt.service}</p>
-                            <p className="text-muted-foreground">{apt.room}</p>
-                          </div>
-                        ))}
-                      </div>
-                    );
-                  })}
-                </div>
-              ))}
-            </ScrollArea>
-          </div>
-        </div>
-      </CardContent>
-    </Card>
-  );
-
-  // Renderização da visualização por mês
-  const renderMonthView = () => (
-    <Card className="shadow-card">
-      <CardContent className="p-4">
-        {/* Header com dias da semana */}
-        <div className="grid grid-cols-7 mb-2">
-          {weekDaysFull.map((day) => (
-            <div key={day} className="p-2 text-center">
-              <span className="text-sm font-medium text-muted-foreground">{day}</span>
-            </div>
-          ))}
-        </div>
-
-        {/* Grid de dias */}
-        <div className="grid grid-cols-7 gap-1">
-          {monthDates.map((date, index) => {
-            const dayAppointments = getAppointmentsForDate(date);
-            const hasAppointments = dayAppointments.length > 0;
-
-            return (
-              <div
-                key={index}
-                onClick={() => {
-                  setSelectedDate(date);
-                  setView("day");
-                }}
-                className={cn(
-                  "min-h-[100px] p-2 rounded-lg border cursor-pointer transition-all hover:border-primary/50",
-                  !isCurrentMonth(date) && "opacity-40",
-                  isToday(date) && "border-primary bg-primary/5",
-                  isSameDay(date, selectedDate) && "ring-2 ring-primary/30"
-                )}
-              >
-                <div className="flex items-center justify-between mb-1">
-                  <span
-                    className={cn(
-                      "text-sm font-medium",
-                      isToday(date) && "text-primary"
-                    )}
-                  >
-                    {date.getDate()}
-                  </span>
-                  {hasAppointments && (
-                    <span className="text-xs bg-primary/20 text-primary px-1.5 py-0.5 rounded-full">
-                      {dayAppointments.length}
-                    </span>
-                  )}
-                </div>
-                <div className="space-y-1">
-                  {dayAppointments.slice(0, 3).map((apt) => (
-                    <div
-                      key={apt.id}
-                      className={cn(
-                        "text-xs p-1 rounded truncate",
-                        apt.status === "confirmado"
-                          ? "bg-green-100 text-green-700"
-                          : apt.status === "pendente"
-                          ? "bg-yellow-100 text-yellow-700"
-                          : "bg-red-100 text-red-700"
-                      )}
-                    >
-                      {apt.time} - {apt.client}
-                    </div>
-                  ))}
-                  {dayAppointments.length > 3 && (
-                    <p className="text-xs text-muted-foreground text-center">
-                      +{dayAppointments.length - 3} mais
-                    </p>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </CardContent>
-    </Card>
-  );
+  if (loading) {
+    return <div className="flex items-center justify-center h-64"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>;
+  }
 
   return (
     <div className="space-y-6">
-      {/* Page Header */}
+      {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-3xl font-serif font-medium text-foreground">Agendamentos</h1>
-          <p className="text-muted-foreground mt-1">
-            Gerencie a agenda das salas de atendimento
-          </p>
+          <p className="text-muted-foreground mt-1">Gerencie os agendamentos do spa</p>
         </div>
-
         <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
           <DialogTrigger asChild>
-            <Button variant="gold" onClick={() => handleOpenDialog()}>
-              <Plus className="mr-2 h-4 w-4" />
-              Novo Agendamento
+            <Button variant="gold" onClick={() => setFormData({ ...formData, date: format(selectedDate, "yyyy-MM-dd") })}>
+              <Plus className="mr-2 h-4 w-4" />Novo Agendamento
             </Button>
           </DialogTrigger>
           <DialogContent className="sm:max-w-md">
             <DialogHeader>
-              <DialogTitle className="font-serif">
-                {editingAppointment ? "Editar Agendamento" : "Novo Agendamento"}
-              </DialogTitle>
-              <DialogDescription>
-                {editingAppointment
-                  ? "Atualize as informações do agendamento"
-                  : "Preencha os dados para criar um novo agendamento"}
-              </DialogDescription>
+              <DialogTitle className="font-serif">Novo Agendamento</DialogTitle>
+              <DialogDescription>Preencha os dados para agendar um serviço</DialogDescription>
             </DialogHeader>
             <div className="space-y-4 py-4">
               <div className="space-y-2">
-                <Label>Cliente</Label>
-                <Input
-                  placeholder="Nome do cliente"
-                  value={formData.client}
-                  onChange={(e) =>
-                    setFormData({ ...formData, client: e.target.value })
-                  }
-                />
+                <Label>Cliente *</Label>
+                <Select value={String(formData.clientId || "")} onValueChange={(v) => setFormData({ ...formData, clientId: parseInt(v) })}>
+                  <SelectTrigger><SelectValue placeholder="Selecione o cliente" /></SelectTrigger>
+                  <SelectContent>
+                    {clients.map((c) => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}
+                  </SelectContent>
+                </Select>
               </div>
               <div className="space-y-2">
-                <Label>Serviço</Label>
-                <Select
-                  value={formData.service}
-                  onValueChange={(value) =>
-                    setFormData({ ...formData, service: value })
-                  }
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Selecione o serviço" />
-                  </SelectTrigger>
+                <Label>Serviço *</Label>
+                <Select value={String(formData.serviceId || "")} onValueChange={(v) => setFormData({ ...formData, serviceId: parseInt(v) })}>
+                  <SelectTrigger><SelectValue placeholder="Selecione o serviço" /></SelectTrigger>
                   <SelectContent>
-                    {services.map((service) => (
-                      <SelectItem key={service} value={service}>
-                        {service}
+                    {services.filter(s => s.active).map((s) => (
+                      <SelectItem key={s.id} value={String(s.id)}>
+                        {s.name} - R$ {s.price.toFixed(2)} ({s.duration}min)
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -620,152 +172,262 @@ const Agendamentos = () => {
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label>Data</Label>
-                  <Input
-                    type="date"
-                    value={formData.date}
-                    onChange={(e) =>
-                      setFormData({ ...formData, date: e.target.value })
-                    }
-                  />
+                  <Label>Data *</Label>
+                  <Input type="date" value={formData.date} onChange={(e) => setFormData({ ...formData, date: e.target.value })} />
                 </div>
                 <div className="space-y-2">
-                  <Label>Horário</Label>
-                  <Select
-                    value={formData.time}
-                    onValueChange={(value) =>
-                      setFormData({ ...formData, time: value })
-                    }
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Horário" />
-                    </SelectTrigger>
+                  <Label>Horário *</Label>
+                  <Select value={formData.time} onValueChange={(v) => setFormData({ ...formData, time: v })}>
+                    <SelectTrigger><SelectValue placeholder="Horário" /></SelectTrigger>
                     <SelectContent>
-                      {timeSlots.map((time) => (
-                        <SelectItem key={time} value={time}>
-                          {time}
-                        </SelectItem>
+                      {(timeSlots || ["09:00", "10:00", "11:00", "13:00", "14:00", "15:00", "16:00", "17:00", "18:00"]).map((t) => (
+                        <SelectItem key={t} value={t}>{t}</SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
                 </div>
               </div>
               <div className="space-y-2">
-                <Label>Sala</Label>
-                <Select
-                  value={formData.room}
-                  onValueChange={(value) =>
-                    setFormData({ ...formData, room: value })
-                  }
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Selecione a sala" />
-                  </SelectTrigger>
+                <Label>Sala *</Label>
+                <Select value={formData.room} onValueChange={(v) => setFormData({ ...formData, room: v })}>
+                  <SelectTrigger><SelectValue placeholder="Selecione a sala" /></SelectTrigger>
                   <SelectContent>
-                    {rooms.map((room) => (
-                      <SelectItem key={room} value={room}>
-                        {room}
-                      </SelectItem>
+                    {(rooms || ["Sala 1", "Sala 2", "Sala 3"]).map((r) => (
+                      <SelectItem key={r} value={r}>{r}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
               </div>
+              <div className="space-y-2">
+                <Label>Observações</Label>
+                <Input placeholder="Observações opcionais" value={formData.notes} onChange={(e) => setFormData({ ...formData, notes: e.target.value })} />
+              </div>
             </div>
             <DialogFooter>
-              <Button variant="outline" onClick={() => setIsDialogOpen(false)}>
-                Cancelar
-              </Button>
-              <Button variant="gold" onClick={handleSaveAppointment}>
-                {editingAppointment ? "Salvar Alterações" : "Criar Agendamento"}
+              <Button variant="outline" onClick={() => setIsDialogOpen(false)}>Cancelar</Button>
+              <Button variant="gold" onClick={handleSaveAppointment} disabled={saving}>
+                {saving && <Loader2 className="h-4 w-4 animate-spin mr-2" />}Agendar
               </Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>
       </div>
 
-      {/* Calendar Controls */}
-      <Card className="shadow-card">
-        <CardContent className="p-4">
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
-            {/* Date Navigation */}
-            <div className="flex items-center gap-2">
-              <Button
-                variant="outline"
-                size="icon"
-                onClick={() => navigateDate(-1)}
-              >
-                <ChevronLeft className="h-4 w-4" />
-              </Button>
-              <div className="flex items-center gap-2 px-4 py-2 bg-muted rounded-lg min-w-[280px] justify-center">
-                <Calendar className="h-4 w-4 text-primary" />
-                <span className="font-medium capitalize">
-                  {view === "day" && formatDate(selectedDate)}
-                  {view === "week" && formatWeekRange(weekDates)}
-                  {view === "month" && formatMonthYear(selectedDate)}
-                </span>
-              </div>
-              <Button
-                variant="outline"
-                size="icon"
-                onClick={() => navigateDate(1)}
-              >
-                <ChevronRight className="h-4 w-4" />
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setSelectedDate(new Date())}
-                className="ml-2"
-              >
-                Hoje
-              </Button>
-            </div>
+      {/* Stats */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <Card className="shadow-card"><CardContent className="p-6 flex items-center gap-4">
+          <div className="w-12 h-12 bg-primary/10 rounded-lg flex items-center justify-center"><CalendarIcon className="h-6 w-6 text-primary" /></div>
+          <div><p className="text-2xl font-serif font-medium">{stats.today}</p><p className="text-sm text-muted-foreground">Hoje</p></div>
+        </CardContent></Card>
+        <Card className="shadow-card"><CardContent className="p-6 flex items-center gap-4">
+          <div className="w-12 h-12 bg-green-500/10 rounded-lg flex items-center justify-center"><Check className="h-6 w-6 text-green-500" /></div>
+          <div><p className="text-2xl font-serif font-medium">{stats.confirmed}</p><p className="text-sm text-muted-foreground">Confirmados</p></div>
+        </CardContent></Card>
+        <Card className="shadow-card"><CardContent className="p-6 flex items-center gap-4">
+          <div className="w-12 h-12 bg-yellow-500/10 rounded-lg flex items-center justify-center"><Clock className="h-6 w-6 text-yellow-500" /></div>
+          <div><p className="text-2xl font-serif font-medium">{stats.pending}</p><p className="text-sm text-muted-foreground">Pendentes</p></div>
+        </CardContent></Card>
+      </div>
 
-            {/* View Toggle */}
-            <div className="flex items-center gap-2">
-              {(["day", "week", "month"] as const).map((v) => (
-                <Button
-                  key={v}
-                  variant={view === v ? "gold" : "outline"}
-                  size="sm"
-                  onClick={() => setView(v)}
-                >
-                  {v === "day" ? "Dia" : v === "week" ? "Semana" : "Mês"}
-                </Button>
-              ))}
-            </div>
+      {/* Calendar and List View */}
+      <Tabs value={viewMode} onValueChange={(v) => setViewMode(v as "calendar" | "list")}>
+        <TabsList>
+          <TabsTrigger value="calendar" className="gap-2"><CalendarIcon className="h-4 w-4" />Calendário</TabsTrigger>
+          <TabsTrigger value="list" className="gap-2"><Clock className="h-4 w-4" />Lista</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="calendar" className="mt-4">
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            {/* Calendar */}
+            <Card className="lg:col-span-2 shadow-card">
+              <CardHeader className="pb-2">
+                <div className="flex items-center justify-between">
+                  <CardTitle className="font-serif capitalize">
+                    {format(currentMonth, "MMMM yyyy", { locale: ptBR })}
+                  </CardTitle>
+                  <div className="flex items-center gap-2">
+                    <Button variant="outline" size="sm" onClick={handleToday}>Hoje</Button>
+                    <Button variant="ghost" size="icon" onClick={handlePrevMonth}><ChevronLeft className="h-4 w-4" /></Button>
+                    <Button variant="ghost" size="icon" onClick={handleNextMonth}><ChevronRight className="h-4 w-4" /></Button>
+                  </div>
+                </div>
+              </CardHeader>
+              <CardContent>
+                <div className="grid grid-cols-7 gap-1">
+                  {["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"].map((day) => (
+                    <div key={day} className="text-center text-sm font-medium text-muted-foreground py-2">{day}</div>
+                  ))}
+                  {calendarDays.map((day, i) => {
+                    const dayKey = format(day, "yyyy-MM-dd");
+                    const dayAppointments = appointmentsByDate.get(dayKey) || [];
+                    const isSelected = isSameDay(day, selectedDate);
+                    const isToday = isSameDay(day, new Date());
+                    const isCurrentMonth = isSameMonth(day, currentMonth);
+                    
+                    return (
+                      <button
+                        key={i}
+                        onClick={() => handleDayClick(day)}
+                        className={cn(
+                          "relative p-2 min-h-[80px] text-left rounded-lg border transition-colors",
+                          isSelected ? "bg-primary/10 border-primary" : "hover:bg-muted border-transparent",
+                          !isCurrentMonth && "opacity-40"
+                        )}
+                      >
+                        <span className={cn(
+                          "text-sm font-medium",
+                          isToday && "bg-primary text-white rounded-full w-6 h-6 flex items-center justify-center"
+                        )}>
+                          {format(day, "d")}
+                        </span>
+                        {dayAppointments.length > 0 && (
+                          <div className="mt-1 space-y-1">
+                            {dayAppointments.slice(0, 2).map((apt) => (
+                              <div
+                                key={apt.id}
+                                className={cn(
+                                  "text-xs px-1 py-0.5 rounded truncate",
+                                  statusConfig[apt.status as keyof typeof statusConfig]?.color || "bg-gray-100"
+                                )}
+                              >
+                                {formatTime(apt.time)} {apt.clientName?.split(" ")[0]}
+                              </div>
+                            ))}
+                            {dayAppointments.length > 2 && (
+                              <div className="text-xs text-muted-foreground">
+                                +{dayAppointments.length - 2} mais
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Day Detail */}
+            <Card className="shadow-card">
+              <CardHeader>
+                <CardTitle className="font-serif text-lg capitalize">
+                  {format(selectedDate, "EEEE, dd 'de' MMMM", { locale: ptBR })}
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                {selectedDayAppointments.length === 0 ? (
+                  <div className="text-center py-8 text-muted-foreground">
+                    <CalendarIcon className="h-12 w-12 mx-auto mb-2 opacity-30" />
+                    <p>Nenhum agendamento</p>
+                    <Button variant="outline" size="sm" className="mt-4" onClick={() => {
+                      setFormData({ ...formData, date: format(selectedDate, "yyyy-MM-dd") });
+                      setIsDialogOpen(true);
+                    }}>
+                      <Plus className="h-4 w-4 mr-2" />Agendar
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {selectedDayAppointments
+                      .sort((a, b) => a.time.localeCompare(b.time))
+                      .map((apt) => (
+                        <div key={apt.id} className="p-3 rounded-lg border bg-card hover:shadow-md transition-shadow">
+                          <div className="flex items-start justify-between">
+                            <div className="flex items-center gap-2">
+                              <div className="w-8 h-8 bg-primary/10 rounded-full flex items-center justify-center">
+                                <User className="h-4 w-4 text-primary" />
+                              </div>
+                              <div>
+                                <p className="font-medium text-sm">{apt.clientName}</p>
+                                <p className="text-xs text-muted-foreground">{apt.serviceName}</p>
+                              </div>
+                            </div>
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                <Button variant="ghost" size="icon" className="h-8 w-8">
+                                  <MoreHorizontal className="h-4 w-4" />
+                                </Button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end">
+                                <DropdownMenuItem onClick={() => handleStatusChange(apt, "CONFIRMADO")}>
+                                  <Check className="mr-2 h-4 w-4" />Confirmar
+                                </DropdownMenuItem>
+                                <DropdownMenuItem onClick={() => handleStatusChange(apt, "REALIZADO")}>
+                                  Marcar como Realizado
+                                </DropdownMenuItem>
+                                <DropdownMenuItem className="text-destructive" onClick={() => handleStatusChange(apt, "CANCELADO")}>
+                                  Cancelar
+                                </DropdownMenuItem>
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                          </div>
+                          <div className="mt-2 flex items-center gap-4 text-xs text-muted-foreground">
+                            <span className="flex items-center gap-1">
+                              <Clock className="h-3 w-3" />{formatTime(apt.time)}
+                            </span>
+                            <span>{apt.room}</span>
+                            <Badge className={cn("text-xs", statusConfig[apt.status as keyof typeof statusConfig]?.color)}>
+                              {statusConfig[apt.status as keyof typeof statusConfig]?.label}
+                            </Badge>
+                          </div>
+                        </div>
+                      ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
           </div>
-        </CardContent>
-      </Card>
+        </TabsContent>
 
-      {/* Views */}
-      {view === "day" && renderDayView()}
-      {view === "week" && renderWeekView()}
-      {view === "month" && renderMonthView()}
-
-      {/* Delete Confirmation Dialog */}
-      <Dialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Confirmar Exclusão</DialogTitle>
-            <DialogDescription>
-              Tem certeza que deseja excluir o agendamento de "{appointmentToDelete?.client}" 
-              às {appointmentToDelete?.time}? Esta ação não pode ser desfeita.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => setIsDeleteDialogOpen(false)}
-            >
-              Cancelar
-            </Button>
-            <Button variant="destructive" onClick={handleDeleteAppointment}>
-              Excluir
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        <TabsContent value="list" className="mt-4">
+          <Card className="shadow-card">
+            <CardHeader>
+              <CardTitle className="font-serif">Todos os Agendamentos</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-3">
+                {appointments
+                  .sort((a, b) => `${a.date}${a.time}`.localeCompare(`${b.date}${b.time}`))
+                  .map((apt) => (
+                    <div key={apt.id} className="flex items-center justify-between p-4 rounded-lg border hover:shadow-md transition-shadow">
+                      <div className="flex items-center gap-4">
+                        <div className="w-10 h-10 bg-primary/10 rounded-full flex items-center justify-center">
+                          <User className="h-5 w-5 text-primary" />
+                        </div>
+                        <div>
+                          <p className="font-medium">{apt.clientName}</p>
+                          <p className="text-sm text-muted-foreground">{apt.serviceName}</p>
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <p className="font-medium">{format(parseISO(apt.date), "dd/MM/yyyy")}</p>
+                        <p className="text-sm text-muted-foreground">{formatTime(apt.time)} - {apt.room}</p>
+                      </div>
+                      <Badge className={cn(statusConfig[apt.status as keyof typeof statusConfig]?.color)}>
+                        {statusConfig[apt.status as keyof typeof statusConfig]?.label}
+                      </Badge>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button variant="ghost" size="icon"><MoreHorizontal className="h-4 w-4" /></Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem onClick={() => handleStatusChange(apt, "CONFIRMADO")}>Confirmar</DropdownMenuItem>
+                          <DropdownMenuItem onClick={() => handleStatusChange(apt, "REALIZADO")}>Realizado</DropdownMenuItem>
+                          <DropdownMenuItem className="text-destructive" onClick={() => handleStatusChange(apt, "CANCELADO")}>Cancelar</DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </div>
+                  ))}
+                {appointments.length === 0 && (
+                  <div className="text-center py-12 text-muted-foreground">
+                    Nenhum agendamento encontrado
+                  </div>
+                )}
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
     </div>
   );
 };

@@ -74,7 +74,7 @@ const Services = () => {
                   {service.description}
                 </p>
                 <a
-                  href="https://wa.me/5511999999999?text=Olá! Gostaria de saber mais sobre o serviço de ${service.title}"
+                  href="https://wa.me/5511949791718?text=Olá! Gostaria de saber mais sobre o serviço de ${service.title}"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center text-primary font-medium text-sm group/link"
@@ -90,7 +90,7 @@ const Services = () => {
         {/* CTA */}
         <div className="text-center mt-16">
           <a
-            href="https://wa.me/5511999999999?text=Olá! Gostaria de conhecer todos os serviços disponíveis"
+            href="https://wa.me/5511949791718?text=Olá! Gostaria de conhecer todos os serviços disponíveis"
             target="_blank"
             rel="noopener noreferrer"
           >

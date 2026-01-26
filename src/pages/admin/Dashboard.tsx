@@ -1,53 +1,57 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Calendar, Users, MessageSquare, TrendingUp, Clock, CheckCircle } from "lucide-react";
-
-const stats = [
-  {
-    title: "Agendamentos Hoje",
-    value: "8",
-    change: "+2 desde ontem",
-    icon: Calendar,
-    color: "text-primary",
-  },
-  {
-    title: "Clientes Cadastrados",
-    value: "156",
-    change: "+12 este mês",
-    icon: Users,
-    color: "text-primary",
-  },
-  {
-    title: "Mensagens Ativas",
-    value: "23",
-    change: "5 aguardando",
-    icon: MessageSquare,
-    color: "text-primary",
-  },
-  {
-    title: "Taxa de Confirmação",
-    value: "94%",
-    change: "+3% este mês",
-    icon: TrendingUp,
-    color: "text-primary",
-  },
-];
-
-const upcomingAppointments = [
-  { time: "09:00", client: "Maria Silva", service: "Limpeza de Pele", room: "Sala 1" },
-  { time: "10:30", client: "Ana Costa", service: "Detox Facial", room: "Sala 2" },
-  { time: "11:00", client: "Juliana Santos", service: "Massagem Relaxante", room: "Sala 1" },
-  { time: "14:00", client: "Carla Oliveira", service: "Limpeza de Pele", room: "Sala 2" },
-  { time: "15:30", client: "Patricia Lima", service: "Massagem Modeladora", room: "Sala 1" },
-];
-
-const recentActivity = [
-  { action: "Novo agendamento", description: "Maria Silva agendou Limpeza de Pele", time: "5 min" },
-  { action: "Confirmação", description: "Ana Costa confirmou agendamento", time: "15 min" },
-  { action: "Nova cliente", description: "Fernanda Rocha se cadastrou", time: "1h" },
-  { action: "Campanha enviada", description: "Promoção de Verão enviada para 45 clientes", time: "2h" },
-];
+import { Calendar, Users, MessageSquare, TrendingUp, Clock, CheckCircle, Loader2 } from "lucide-react";
+import { useDashboardStats, useUpcomingAppointments } from "@/hooks/useApi";
 
 const Dashboard = () => {
+  const { data: stats, loading: statsLoading } = useDashboardStats();
+  const { data: upcomingAppointments, loading: appointmentsLoading } = useUpcomingAppointments();
+
+  const statsData = [
+    {
+      title: "Agendamentos Hoje",
+      value: stats?.appointmentsToday ?? 0,
+      change: `${stats?.pendingAppointments ?? 0} pendentes`,
+      icon: Calendar,
+      color: "text-primary",
+    },
+    {
+      title: "Clientes Cadastrados",
+      value: stats?.totalClients ?? 0,
+      change: "Total registrado",
+      icon: Users,
+      color: "text-primary",
+    },
+    {
+      title: "Conversas Ativas",
+      value: stats?.activeConversations ?? 0,
+      change: "No WhatsApp",
+      icon: MessageSquare,
+      color: "text-primary",
+    },
+    {
+      title: "Taxa de Confirmação",
+      value: `${stats?.confirmationRate ?? 0}%`,
+      change: `${stats?.completedToday ?? 0} realizados hoje`,
+      icon: TrendingUp,
+      color: "text-primary",
+    },
+  ];
+
+  const recentActivity = [
+    { action: "Novo agendamento", description: "Maria Silva agendou Limpeza de Pele", time: "5 min" },
+    { action: "Confirmação", description: "Ana Costa confirmou agendamento", time: "15 min" },
+    { action: "Nova cliente", description: "Fernanda Rocha se cadastrou", time: "1h" },
+    { action: "Campanha enviada", description: "Promoção de Verão enviada para 45 clientes", time: "2h" },
+  ];
+
+  if (statsLoading) {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
       {/* Page Header */}
@@ -60,7 +64,7 @@ const Dashboard = () => {
 
       {/* Stats Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {stats.map((stat) => (
+        {statsData.map((stat) => (
           <Card key={stat.title} className="shadow-card hover:shadow-elegant transition-shadow">
             <CardContent className="p-6">
               <div className="flex items-start justify-between">
@@ -90,25 +94,35 @@ const Dashboard = () => {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="space-y-4">
-              {upcomingAppointments.map((apt, index) => (
-                <div
-                  key={index}
-                  className="flex items-center gap-4 p-3 bg-muted/50 rounded-lg hover:bg-muted transition-colors"
-                >
-                  <div className="w-16 text-center">
-                    <span className="text-sm font-medium text-foreground">{apt.time}</span>
-                  </div>
-                  <div className="flex-1">
-                    <p className="text-sm font-medium text-foreground">{apt.client}</p>
-                    <p className="text-xs text-muted-foreground">{apt.service}</p>
-                  </div>
-                  <div className="text-xs text-muted-foreground bg-secondary px-2 py-1 rounded">
-                    {apt.room}
-                  </div>
-                </div>
-              ))}
-            </div>
+            {appointmentsLoading ? (
+              <div className="flex items-center justify-center h-32">
+                <Loader2 className="h-6 w-6 animate-spin text-primary" />
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {upcomingAppointments && upcomingAppointments.length > 0 ? (
+                  upcomingAppointments.slice(0, 5).map((apt) => (
+                    <div
+                      key={apt.id}
+                      className="flex items-center gap-4 p-3 bg-muted/50 rounded-lg hover:bg-muted transition-colors"
+                    >
+                      <div className="w-16 text-center">
+                        <span className="text-sm font-medium text-foreground">{apt.time}</span>
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="font-medium text-foreground truncate">{apt.clientName}</p>
+                        <p className="text-sm text-muted-foreground truncate">{apt.serviceName}</p>
+                      </div>
+                      <div className="text-sm text-muted-foreground">{apt.room}</div>
+                    </div>
+                  ))
+                ) : (
+                  <p className="text-center text-muted-foreground py-8">
+                    Nenhum agendamento para hoje
+                  </p>
+                )}
+              </div>
+            )}
           </CardContent>
         </Card>
 
@@ -128,11 +142,13 @@ const Dashboard = () => {
                   className="flex items-start gap-4 p-3 bg-muted/50 rounded-lg"
                 >
                   <div className="w-2 h-2 bg-primary rounded-full mt-2" />
-                  <div className="flex-1">
-                    <p className="text-sm font-medium text-foreground">{activity.action}</p>
-                    <p className="text-xs text-muted-foreground">{activity.description}</p>
+                  <div className="flex-1 min-w-0">
+                    <p className="font-medium text-foreground">{activity.action}</p>
+                    <p className="text-sm text-muted-foreground">{activity.description}</p>
                   </div>
-                  <span className="text-xs text-muted-foreground">{activity.time}</span>
+                  <span className="text-xs text-muted-foreground whitespace-nowrap">
+                    {activity.time}
+                  </span>
                 </div>
               ))}
             </div>

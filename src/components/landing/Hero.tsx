@@ -34,7 +34,7 @@ const Hero = () => {
 
           <div className="flex flex-col sm:flex-row gap-4 animate-slide-up animation-delay-300">
             <a
-              href="https://wa.me/5511999999999?text=Olá! Gostaria de agendar um horário"
+              href="https://wa.me/5511949791718?text=Olá! Gostaria de agendar um horário"
               target="_blank"
               rel="noopener noreferrer"
             >
