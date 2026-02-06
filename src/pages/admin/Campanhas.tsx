@@ -48,7 +48,7 @@ const Campanhas = () => {
 
   const filteredCampaigns = campaigns.filter((c) => {
     const matchesSearch = c.title.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesStatus = filterStatus === "all" || c.status === filterStatus;
+    const matchesStatus = filterStatus === "all" || c.status.toUpperCase() === filterStatus.toUpperCase();
     return matchesSearch && matchesStatus;
   });
 
@@ -107,8 +107,8 @@ const Campanhas = () => {
 
   const getStats = () => ({
     total: campaigns.length,
-    sent: campaigns.filter((c) => c.status === "ENVIADA").length,
-    draft: campaigns.filter((c) => c.status === "RASCUNHO").length,
+    sent: campaigns.filter((c) => c.status.toUpperCase() === "ENVIADA").length,
+    draft: campaigns.filter((c) => c.status.toUpperCase() === "RASCUNHO").length,
     totalSent: campaigns.reduce((acc, c) => acc + (c.recipients || 0), 0),
   });
   const stats = getStats();
@@ -220,21 +220,23 @@ const Campanhas = () => {
               <TableHead className="w-[50px]"></TableHead>
             </TableRow></TableHeader>
             <TableBody>
-              {filteredCampaigns.map((c) => (
+              {filteredCampaigns.map((c) => {
+                const statusKey = c.status.toUpperCase() as keyof typeof statusConfig;
+                return (
                 <TableRow key={c.id}>
                   <TableCell>
                     <div><p className="font-medium">{c.title}</p><p className="text-sm text-muted-foreground line-clamp-1">{c.message}</p></div>
                   </TableCell>
                   <TableCell className="hidden md:table-cell">{targetOptions.find((o) => o.value === c.targetAudience)?.label}</TableCell>
                   <TableCell className="text-center">{c.recipients || 0}</TableCell>
-                  <TableCell><Badge className={statusConfig[c.status as keyof typeof statusConfig]?.color}>{statusConfig[c.status as keyof typeof statusConfig]?.label}</Badge></TableCell>
+                  <TableCell><Badge className={statusConfig[statusKey]?.color || "bg-gray-100 text-gray-700"}>{statusConfig[statusKey]?.label || c.status}</Badge></TableCell>
                   <TableCell>
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild><Button variant="ghost" size="icon"><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
                         <DropdownMenuItem onClick={() => { setPreviewCampaign(c); setIsPreviewOpen(true); }}><Eye className="mr-2 h-4 w-4" />Visualizar</DropdownMenuItem>
                         <DropdownMenuItem onClick={() => handleOpenDialog(c)}><Pencil className="mr-2 h-4 w-4" />Editar</DropdownMenuItem>
-                        {c.status === "RASCUNHO" && (
+                        {statusKey !== "ENVIADA" && (
                           <DropdownMenuItem onClick={() => handleSendCampaign(c)} disabled={sending === c.id}>
                             {sending === c.id ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}Enviar Agora
                           </DropdownMenuItem>
@@ -244,7 +246,8 @@ const Campanhas = () => {
                     </DropdownMenu>
                   </TableCell>
                 </TableRow>
-              ))}
+              );
+              })}
             </TableBody>
           </Table>
           {filteredCampaigns.length === 0 && <div className="text-center py-12 text-muted-foreground">Nenhuma campanha encontrada</div>}

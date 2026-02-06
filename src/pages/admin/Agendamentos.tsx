@@ -8,8 +8,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Plus, MoreHorizontal, Calendar as CalendarIcon, Clock, User, Check, ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
-import { format, startOfMonth, endOfMonth, eachDayOfInterval, isSameDay, isSameMonth, addMonths, subMonths, startOfWeek, endOfWeek, parseISO } from "date-fns";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { Plus, MoreHorizontal, Calendar as CalendarIcon, Clock, User, Check, ChevronLeft, ChevronRight, Loader2, LayoutGrid } from "lucide-react";
+import { format, startOfMonth, endOfMonth, eachDayOfInterval, isSameDay, isSameMonth, addMonths, subMonths, startOfWeek, endOfWeek, parseISO, addWeeks, subWeeks } from "date-fns";
+import { WeeklyCalendar, MiniCalendar } from "@/components/calendar";
 import { ptBR } from "date-fns/locale";
 import { cn } from "@/lib/utils";
 import { useAppointments, useClients, useServices, useRooms, useTimeSlots } from "@/hooks/useApi";
@@ -31,9 +33,10 @@ const Agendamentos = () => {
   const { data: timeSlots } = useTimeSlots();
   const [selectedDate, setSelectedDate] = useState<Date>(new Date());
   const [currentMonth, setCurrentMonth] = useState<Date>(new Date());
+  const [currentWeek, setCurrentWeek] = useState<Date>(new Date());
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [viewMode, setViewMode] = useState<"calendar" | "list">("calendar");
+  const [viewMode, setViewMode] = useState<"calendar" | "week" | "list">("calendar");
   const { toast } = useToast();
 
   const [formData, setFormData] = useState({
@@ -75,8 +78,11 @@ const Agendamentos = () => {
 
   const handlePrevMonth = () => setCurrentMonth(subMonths(currentMonth, 1));
   const handleNextMonth = () => setCurrentMonth(addMonths(currentMonth, 1));
+  const handlePrevWeek = () => setCurrentWeek(subWeeks(currentWeek, 1));
+  const handleNextWeek = () => setCurrentWeek(addWeeks(currentWeek, 1));
   const handleToday = () => {
     setCurrentMonth(new Date());
+    setCurrentWeek(new Date());
     setSelectedDate(new Date());
   };
 
@@ -230,9 +236,10 @@ const Agendamentos = () => {
       </div>
 
       {/* Calendar and List View */}
-      <Tabs value={viewMode} onValueChange={(v) => setViewMode(v as "calendar" | "list")}>
+      <Tabs value={viewMode} onValueChange={(v) => setViewMode(v as "calendar" | "week" | "list")}>
         <TabsList>
-          <TabsTrigger value="calendar" className="gap-2"><CalendarIcon className="h-4 w-4" />Calendário</TabsTrigger>
+          <TabsTrigger value="calendar" className="gap-2"><CalendarIcon className="h-4 w-4" />Mensal</TabsTrigger>
+          <TabsTrigger value="week" className="gap-2"><LayoutGrid className="h-4 w-4" />Semanal</TabsTrigger>
           <TabsTrigger value="list" className="gap-2"><Clock className="h-4 w-4" />Lista</TabsTrigger>
         </TabsList>
 
@@ -374,6 +381,89 @@ const Agendamentos = () => {
                       ))}
                   </div>
                 )}
+              </CardContent>
+            </Card>
+          </div>
+        </TabsContent>
+
+        {/* Weekly View */}
+        <TabsContent value="week" className="mt-4">
+          <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
+            {/* Mini Calendar */}
+            <div className="lg:col-span-1 space-y-4">
+              <MiniCalendar
+                currentDate={currentWeek}
+                onDateSelect={(date) => {
+                  setCurrentWeek(date);
+                  setSelectedDate(date);
+                }}
+                appointmentDates={appointments.map((a) => a.date)}
+              />
+              
+              {/* Selected Day Summary */}
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-sm font-medium">
+                    {format(selectedDate, "dd 'de' MMMM", { locale: ptBR })}
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="text-2xl font-bold">
+                    {selectedDayAppointments.length}
+                  </div>
+                  <p className="text-xs text-muted-foreground">agendamentos</p>
+                </CardContent>
+              </Card>
+            </div>
+
+            {/* Weekly Calendar */}
+            <Card className="lg:col-span-3 shadow-card">
+              <CardHeader className="pb-2">
+                <div className="flex items-center justify-between">
+                  <CardTitle className="font-serif">
+                    Semana de {format(startOfWeek(currentWeek, { weekStartsOn: 0 }), "dd/MM")} a {format(endOfWeek(currentWeek, { weekStartsOn: 0 }), "dd/MM/yyyy")}
+                  </CardTitle>
+                  <div className="flex items-center gap-2">
+                    <Button variant="outline" size="sm" onClick={handleToday}>Hoje</Button>
+                    <Button variant="ghost" size="icon" onClick={handlePrevWeek}><ChevronLeft className="h-4 w-4" /></Button>
+                    <Button variant="ghost" size="icon" onClick={handleNextWeek}><ChevronRight className="h-4 w-4" /></Button>
+                  </div>
+                </div>
+              </CardHeader>
+              <CardContent className="p-0">
+                <TooltipProvider>
+                  <div className="h-[600px]">
+                    <WeeklyCalendar
+                      appointments={appointments.map((apt) => ({
+                        id: apt.id,
+                        clientName: apt.clientName || "Cliente",
+                        serviceName: apt.serviceName || "Serviço",
+                        date: apt.date,
+                        time: formatTime(apt.time),
+                        status: apt.status,
+                        room: apt.room,
+                      }))}
+                      currentDate={currentWeek}
+                      onAppointmentClick={(apt) => {
+                        const fullApt = appointments.find((a) => a.id === apt.id);
+                        if (fullApt) {
+                          toast({
+                            title: apt.clientName,
+                            description: `${apt.serviceName} às ${apt.time} - ${apt.room}`,
+                          });
+                        }
+                      }}
+                      onSlotClick={(date, time) => {
+                        setFormData({
+                          ...formData,
+                          date: format(date, "yyyy-MM-dd"),
+                          time: time,
+                        });
+                        setIsDialogOpen(true);
+                      }}
+                    />
+                  </div>
+                </TooltipProvider>
               </CardContent>
             </Card>
           </div>

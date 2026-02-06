@@ -13,8 +13,10 @@ import {
   X,
   ChevronRight,
   Sparkles,
+  Package,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { ThemeToggle } from "@/components/theme-toggle";
 
 const navItems = [
   { href: "/admin", icon: LayoutDashboard, label: "Dashboard" },
@@ -23,6 +25,7 @@ const navItems = [
   { href: "/admin/clientes", icon: Users, label: "Clientes" },
   { href: "/admin/whatsapp", icon: MessageSquare, label: "WhatsApp" },
   { href: "/admin/campanhas", icon: Megaphone, label: "Campanhas" },
+  { href: "/admin/estoque", icon: Package, label: "Estoque" },
   { href: "/admin/configuracoes", icon: Settings, label: "Configurações" },
 ];
 
@@ -193,7 +196,8 @@ const AdminLayout = () => {
             <Menu className="h-5 w-5 text-foreground" />
           </button>
 
-          <div className="flex items-center gap-4 ml-auto">
+          <div className="flex items-center gap-3 ml-auto">
+            <ThemeToggle />
             <div className="text-right">
               <p className="text-sm font-medium text-foreground">Administrador</p>
               <p className="text-xs text-muted-foreground">admin@musasp.com.br</p>
