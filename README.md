@@ -1,73 +1,165 @@
-# Welcome to your Lovable project
+# Musa Spa App
 
-## Project info
+Aplicação web para o **Musa Spa & Estética**, com:
 
-**URL**: https://lovable.dev/projects/REPLACE_WITH_PROJECT_ID
+- Landing page institucional
+- Área administrativa com dashboard
+- Gestão de agendamentos, serviços, clientes, campanhas e estoque
+- Módulo de atendimento/automação via WhatsApp
 
-## How can I edit this code?
+---
 
-There are several ways of editing your application.
+##  Principais funcionalidades
 
-**Use Lovable**
+- **Landing page** com seções de apresentação e contato
+- **Login administrativo** com opção de acesso demo
+- **Dashboard** com indicadores operacionais
+- **Agenda semanal** e gestão de status dos atendimentos
+- **Cadastro de serviços e clientes**
+- **Campanhas** (rascunho, agendada, enviada)
+- **Integração WhatsApp** (status, conversas, envio de mensagem)
+- **Tema claro/escuro** e UI componentizada
 
-Simply visit the [Lovable Project](https://lovable.dev/projects/REPLACE_WITH_PROJECT_ID) and start prompting.
+---
 
-Changes made via Lovable will be committed automatically to this repo.
+## Stack técnica
 
-**Use your preferred IDE**
+- **React 18** + **TypeScript**
+- **Vite 5**
+- **React Router DOM 6**
+- **TanStack Query**
+- **Tailwind CSS**
+- **shadcn/ui** + **Radix UI**
+- **Vitest** + **Testing Library**
 
-If you want to work locally using your own IDE, you can clone this repo and push changes. Pushed changes will also be reflected in Lovable.
+---
 
-The only requirement is having Node.js & npm installed - [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating)
+##  Estrutura resumida
 
-Follow these steps:
+```text
+src/
+	components/
+		landing/         # Seções da página pública
+		admin/           # Layout da área administrativa
+		calendar/        # Componentes de agenda
+		campaigns/       # Widgets e templates de campanhas
+		clients/         # Componentes relacionados a clientes
+		whatsapp/        # Interface de chat e recursos WhatsApp
+		ui/              # Biblioteca de componentes reutilizáveis
+	pages/
+		Index.tsx        # Home pública
+		Login.tsx        # Login
+		admin/           # Páginas do painel administrativo
+	lib/
+		api.ts           # Cliente da API principal
+		evolution-api.ts # Cliente da Evolution API (WhatsApp)
+```
 
-```sh
-# Step 1: Clone the repository using the project's Git URL.
-git clone <YOUR_GIT_URL>
+---
 
-# Step 2: Navigate to the project directory.
-cd <YOUR_PROJECT_NAME>
+##  Pré-requisitos
 
-# Step 3: Install the necessary dependencies.
-npm i
+- **Node.js 18+** (recomendado 20+)
+- **npm** (ou Bun, se preferir)
 
-# Step 4: Start the development server with auto-reloading and an instant preview.
+---
+
+##  Como rodar localmente
+
+1. Clone o repositório
+
+```bash
+git clone <URL_DO_REPOSITORIO>
+cd musa-spa-app
+```
+
+2. Instale as dependências
+
+```bash
+npm install
+```
+
+3. Crie o arquivo `.env` na raiz do projeto (exemplo abaixo)
+
+```env
+VITE_API_URL=http://localhost:8080/api
+VITE_EVOLUTION_API_URL=http://localhost:8081
+VITE_EVOLUTION_API_KEY=SuaChaveAqui
+VITE_EVOLUTION_INSTANCE_NAME=musa spa
+```
+
+4. Inicie em modo desenvolvimento
+
+```bash
 npm run dev
 ```
 
-**Edit a file directly in GitHub**
+Aplicação disponível em: `http://localhost:5173`
 
-- Navigate to the desired file(s).
-- Click the "Edit" button (pencil icon) at the top right of the file view.
-- Make your changes and commit the changes.
+---
 
-**Use GitHub Codespaces**
+##  Scripts disponíveis
 
-- Navigate to the main page of your repository.
-- Click on the "Code" button (green button) near the top right.
-- Select the "Codespaces" tab.
-- Click on "New codespace" to launch a new Codespace environment.
-- Edit files directly within the Codespace and commit and push your changes once you're done.
+- `npm run dev` — inicia o servidor de desenvolvimento
+- `npm run build` — gera build de produção
+- `npm run build:dev` — gera build em modo development
+- `npm run preview` — sobe servidor para pré-visualizar build
+- `npm run lint` — executa lint com ESLint
+- `npm run test` — executa testes uma vez (Vitest)
+- `npm run test:watch` — testes em modo watch
 
-## What technologies are used for this project?
+---
 
-This project is built with:
+##  Autenticação e modo demo
 
-- Vite
-- TypeScript
-- React
-- shadcn-ui
-- Tailwind CSS
+- A tela de login salva token e usuário no `localStorage`
+- Para facilitar desenvolvimento, existe botão **"Entrar como Demo"**
+- Credenciais de demonstração exibidas na própria tela de login
 
-## How can I deploy this project?
+> Importante: em produção, utilize backend com autenticação real e armazenamento seguro de tokens.
 
-Simply open [Lovable](https://lovable.dev/projects/REPLACE_WITH_PROJECT_ID) and click on Share -> Publish.
+---
 
-## Can I connect a custom domain to my Lovable project?
+##  Rotas principais
 
-Yes, you can!
+**Públicas**
 
-To connect a domain, navigate to Project > Settings > Domains and click Connect Domain.
+- `/` — página inicial
+- `/login` — autenticação
 
-Read more here: [Setting up a custom domain](https://docs.lovable.dev/features/custom-domain#custom-domain)
+**Admin**
+
+- `/admin` — dashboard
+- `/admin/agendamentos`
+- `/admin/servicos`
+- `/admin/clientes`
+- `/admin/whatsapp`
+- `/admin/campanhas`
+- `/admin/estoque`
+- `/admin/configuracoes`
+
+---
+
+##  Testes
+
+Para rodar os testes:
+
+```bash
+npm run test
+```
+
+Para modo observação:
+
+```bash
+npm run test:watch
+```
+
+---
+
+##  Build de produção
+
+```bash
+npm run build
+npm run preview
+```
+
