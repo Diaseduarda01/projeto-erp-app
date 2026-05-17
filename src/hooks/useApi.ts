@@ -1,466 +1,353 @@
 import { useState, useEffect, useCallback } from 'react';
-import { 
-  dashboardApi, 
-  clientsApi, 
-  servicesApi, 
-  appointmentsApi, 
-  campaignsApi, 
-  whatsappApi, 
-  configurationsApi,
-  type DashboardStats,
-  type Appointment,
-  type Client,
-  type SpaService,
-  type Campaign,
-  type WhatsAppContact,
-  type WhatsAppKpis,
-  type Configuration,
-  type ServiceHistory
+import {
+  clientesApi, servicosApi, salasApi, funcionariosApi,
+  pedidosApi, agendamentosApi, empresaApi,
+  type Cliente, type Servico, type Sala, type Funcionario,
+  type FuncionarioServico, type Pedido, type Agendamento,
+  type Empresa, type FuncionarioEmpresaItem,
 } from '@/lib/api';
 
 // ============================================================================
-// GENERIC HOOK FOR API CALLS
+// CLIENTES
 // ============================================================================
 
-interface UseApiState<T> {
-  data: T | null;
-  loading: boolean;
-  error: string | null;
-}
+const PAGE_SIZE = 20;
 
-function useApi<T>(fetchFn: () => Promise<T>, deps: unknown[] = []) {
-  const [state, setState] = useState<UseApiState<T>>({
-    data: null,
-    loading: true,
-    error: null,
-  });
-
-  const refetch = useCallback(async () => {
-    setState(prev => ({ ...prev, loading: true, error: null }));
-    try {
-      const data = await fetchFn();
-      setState({ data, loading: false, error: null });
-    } catch (err) {
-      setState({ data: null, loading: false, error: err instanceof Error ? err.message : 'Erro desconhecido' });
-    }
-  }, [fetchFn]);
-
-  useEffect(() => {
-    refetch();
-  }, deps);
-
-  return { ...state, refetch };
-}
-
-// ============================================================================
-// DASHBOARD HOOKS
-// ============================================================================
-
-export function useDashboardStats() {
-  return useApi<DashboardStats>(() => dashboardApi.getStats(), []);
-}
-
-export function useUpcomingAppointments() {
-  return useApi<Appointment[]>(() => dashboardApi.getUpcomingAppointments(), []);
-}
-
-// ============================================================================
-// CLIENTS HOOKS
-// ============================================================================
-
-export function useClients() {
-  const [clients, setClients] = useState<Client[]>([]);
+export function useClientes(pageInicial = 1) {
+  const [clientes, setClientes] = useState<Cliente[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(pageInicial);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchClients = useCallback(async () => {
+  const fetchAll = useCallback(async (p = page, limit = PAGE_SIZE) => {
     setLoading(true);
     try {
-      const data = await clientsApi.getAll();
-      setClients(data);
+      const res = await clientesApi.list({ page: p, limit });
+      setClientes(res.data);
+      setTotal(res.total);
+      setPage(p);
       setError(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erro ao carregar clientes');
+    } catch {
+      setError('Erro ao carregar clientes');
     } finally {
       setLoading(false);
     }
+  }, [page]);
+
+  const create = useCallback(async (data: { nome: string; telefone: string; email: string }) => {
+    const novo = await clientesApi.create(data);
+    setClientes((prev) => [novo, ...prev]);
+    setTotal((t) => t + 1);
+    return novo;
   }, []);
 
-  const searchClients = useCallback(async (query: string) => {
-    if (!query.trim()) {
-      return fetchClients();
-    }
-    setLoading(true);
-    try {
-      const data = await clientsApi.search(query);
-      setClients(data);
-      setError(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erro ao buscar clientes');
-    } finally {
-      setLoading(false);
-    }
-  }, [fetchClients]);
-
-  const createClient = useCallback(async (data: Omit<Client, 'id' | 'createdAt' | 'lastVisit' | 'totalVisits'>) => {
-    const newClient = await clientsApi.create(data);
-    setClients(prev => [...prev, newClient]);
-    return newClient;
+  const update = useCallback(async (id: string, data: Partial<{ nome: string; telefone: string; email: string }>) => {
+    const atualizado = await clientesApi.update(id, data);
+    setClientes((prev) => prev.map((c) => (c.id === id ? atualizado : c)));
+    return atualizado;
   }, []);
 
-  const updateClient = useCallback(async (id: number, data: Partial<Client>) => {
-    const updated = await clientsApi.update(id, data);
-    setClients(prev => prev.map(c => c.id === id ? updated : c));
-    return updated;
+  const remove = useCallback(async (id: string) => {
+    await clientesApi.delete(id);
+    setClientes((prev) => prev.filter((c) => c.id !== id));
+    setTotal((t) => t - 1);
   }, []);
 
-  const deleteClient = useCallback(async (id: number) => {
-    await clientsApi.delete(id);
-    setClients(prev => prev.filter(c => c.id !== id));
-  }, []);
+  useEffect(() => { fetchAll(page); }, [page]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => {
-    fetchClients();
-  }, [fetchClients]);
+  const totalPages = Math.ceil(total / PAGE_SIZE);
 
   return {
-    clients,
-    loading,
-    error,
-    refetch: fetchClients,
-    searchClients,
-    createClient,
-    updateClient,
-    deleteClient,
+    clientes, total, page, totalPages, loading, error,
+    refetch: fetchAll,
+    goToPage: (p: number) => fetchAll(p),
+    create, update, remove,
   };
 }
 
-export function useClientServiceHistory(clientId: number | null) {
-  const [history, setHistory] = useState<ServiceHistory[]>([]);
+// ============================================================================
+// SERVIÇOS
+// ============================================================================
+
+export function useServicos() {
+  const [servicos, setServicos] = useState<Servico[]>([]);
+  const [total, setTotal] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const fetchAll = useCallback(async (page = 1, limit = 100) => {
+    setLoading(true);
+    try {
+      const res = await servicosApi.list({ page, limit });
+      setServicos(res.data);
+      setTotal(res.total);
+      setError(null);
+    } catch {
+      setError('Erro ao carregar serviços');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const create = useCallback(async (data: { nome: string; descricao?: string; duracao: number; preco: number }) => {
+    const novo = await servicosApi.create(data);
+    setServicos((prev) => [novo, ...prev]);
+    setTotal((t) => t + 1);
+    return novo;
+  }, []);
+
+  const update = useCallback(async (id: string, data: Partial<{ nome: string; descricao?: string; duracao: number; preco: number }>) => {
+    const atualizado = await servicosApi.update(id, data);
+    setServicos((prev) => prev.map((s) => (s.id === id ? atualizado : s)));
+    return atualizado;
+  }, []);
+
+  const remove = useCallback(async (id: string) => {
+    await servicosApi.delete(id);
+    setServicos((prev) => prev.filter((s) => s.id !== id));
+    setTotal((t) => t - 1);
+  }, []);
+
+  useEffect(() => { fetchAll(); }, [fetchAll]);
+
+  return { servicos, total, loading, error, refetch: fetchAll, create, update, remove };
+}
+
+// ============================================================================
+// SALAS
+// ============================================================================
+
+export function useSalas() {
+  const [salas, setSalas] = useState<Sala[]>([]);
+  const [total, setTotal] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const fetchAll = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await salasApi.list({ limit: 100 });
+      setSalas(res.data);
+      setTotal(res.total);
+      setError(null);
+    } catch {
+      setError('Erro ao carregar salas');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const create = useCallback(async (data: { nome: string; descricao?: string }) => {
+    const nova = await salasApi.create(data);
+    setSalas((prev) => [...prev, nova]);
+    setTotal((t) => t + 1);
+    return nova;
+  }, []);
+
+  const update = useCallback(async (id: string, data: Partial<{ nome: string; descricao?: string }>) => {
+    const atualizada = await salasApi.update(id, data);
+    setSalas((prev) => prev.map((s) => (s.id === id ? atualizada : s)));
+    return atualizada;
+  }, []);
+
+  const remove = useCallback(async (id: string) => {
+    await salasApi.delete(id);
+    setSalas((prev) => prev.filter((s) => s.id !== id));
+    setTotal((t) => t - 1);
+  }, []);
+
+  useEffect(() => { fetchAll(); }, [fetchAll]);
+
+  return { salas, total, loading, error, refetch: fetchAll, create, update, remove };
+}
+
+// ============================================================================
+// FUNCIONÁRIOS
+// ============================================================================
+
+export function useFuncionarios(pageInicial = 1) {
+  const [funcionarios, setFuncionarios] = useState<Funcionario[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(pageInicial);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const fetchAll = useCallback(async (p = page, limit = PAGE_SIZE) => {
+    setLoading(true);
+    try {
+      const res = await funcionariosApi.list({ page: p, limit });
+      setFuncionarios(res.data);
+      setTotal(res.total);
+      setPage(p);
+      setError(null);
+    } catch {
+      setError('Erro ao carregar funcionários');
+    } finally {
+      setLoading(false);
+    }
+  }, [page]);
+
+  const create = useCallback(async (data: { nome: string; email: string; senha: string; papel?: string }) => {
+    const novo = await funcionariosApi.create(data);
+    setFuncionarios((prev) => [...prev, novo]);
+    setTotal((t) => t + 1);
+    return novo;
+  }, []);
+
+  const update = useCallback(async (id: string, data: Partial<{ nome: string; email: string; senha: string }>) => {
+    const atualizado = await funcionariosApi.update(id, data);
+    setFuncionarios((prev) => prev.map((f) => (f.id === id ? { ...f, ...atualizado } : f)));
+    return atualizado;
+  }, []);
+
+  const remove = useCallback(async (id: string) => {
+    await funcionariosApi.delete(id);
+    setFuncionarios((prev) => prev.filter((f) => f.id !== id));
+    setTotal((t) => t - 1);
+  }, []);
+
+  useEffect(() => { fetchAll(page); }, [page]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const totalPages = Math.ceil(total / PAGE_SIZE);
+
+  return {
+    funcionarios, total, page, totalPages, loading, error,
+    refetch: fetchAll,
+    goToPage: (p: number) => fetchAll(p),
+    create, update, remove,
+  };
+}
+
+export function useFuncionarioServicos(funcionarioId: string | null) {
+  const [servicos, setServicos] = useState<FuncionarioServico[]>([]);
   const [loading, setLoading] = useState(false);
 
-  useEffect(() => {
-    if (clientId) {
-      setLoading(true);
-      clientsApi.getServiceHistory(clientId)
-        .then(setHistory)
-        .catch(() => setHistory([]))
-        .finally(() => setLoading(false));
-    } else {
-      setHistory([]);
+  const fetchServicos = useCallback(async (id: string) => {
+    setLoading(true);
+    try {
+      const data = await funcionariosApi.listServicos(id);
+      setServicos(data);
+    } catch {
+      setServicos([]);
+    } finally {
+      setLoading(false);
     }
-  }, [clientId]);
+  }, []);
 
-  return { history, loading };
+  const addServicos = useCallback(async (id: string, servicoIds: string[]) => {
+    const result = await funcionariosApi.addServicos(id, servicoIds);
+    setServicos(result);
+    return result;
+  }, []);
+
+  const removeServico = useCallback(async (id: string, servicoId: string) => {
+    await funcionariosApi.removeServico(id, servicoId);
+    setServicos((prev) => prev.filter((s) => s.servicoId !== servicoId));
+  }, []);
+
+  useEffect(() => {
+    if (funcionarioId) fetchServicos(funcionarioId);
+    else setServicos([]);
+  }, [funcionarioId, fetchServicos]);
+
+  return { servicos, loading, refetch: fetchServicos, addServicos, removeServico };
 }
 
 // ============================================================================
-// SERVICES HOOKS
+// AGENDAMENTOS
 // ============================================================================
 
-export function useServices() {
-  const [services, setServices] = useState<SpaService[]>([]);
+export function useAgendamentos(dataFiltro?: string) {
+  const [agendamentos, setAgendamentos] = useState<Agendamento[]>([]);
+  const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchServices = useCallback(async () => {
+  const fetchAll = useCallback(async (data?: string) => {
     setLoading(true);
     try {
-      const data = await servicesApi.getAll();
-      setServices(data);
+      const res = await agendamentosApi.list({ data, limit: 200 });
+      setAgendamentos(res.data);
+      setTotal(res.total);
       setError(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erro ao carregar serviços');
+    } catch {
+      setError('Erro ao carregar agendamentos');
     } finally {
       setLoading(false);
     }
   }, []);
 
-  const createService = useCallback(async (data: Omit<SpaService, 'id'>) => {
-    const newService = await servicesApi.create(data);
-    setServices(prev => [...prev, newService]);
-    return newService;
+  const criar = useCallback(async (data: {
+    clienteId: string;
+    servicoIds: string[];
+    funcionarioId: string;
+    salaId: string;
+    data: string;
+    horaInicio: string;
+  }) => {
+    const { clienteId, servicoIds, funcionarioId, salaId, data: dataAgend, horaInicio } = data;
+    const pedido = await pedidosApi.create({ clienteId, servicoIds });
+    const agendamento = await agendamentosApi.create({
+      pedidoId: pedido.id,
+      funcionarioId,
+      salaId,
+      data: dataAgend,
+      horaInicio,
+    });
+    setAgendamentos((prev) => [...prev, agendamento]);
+    setTotal((t) => t + 1);
+    return agendamento;
   }, []);
 
-  const updateService = useCallback(async (id: number, data: Partial<SpaService>) => {
-    const updated = await servicesApi.update(id, data);
-    setServices(prev => prev.map(s => s.id === id ? updated : s));
-    return updated;
+  const cancelar = useCallback(async (id: string) => {
+    const atualizado = await agendamentosApi.cancelar(id);
+    setAgendamentos((prev) => prev.map((a) => (a.id === id ? atualizado : a)));
+    return atualizado;
   }, []);
 
-  const toggleServiceActive = useCallback(async (id: number) => {
-    const updated = await servicesApi.toggleActive(id);
-    setServices(prev => prev.map(s => s.id === id ? updated : s));
-    return updated;
+  const concluir = useCallback(async (id: string) => {
+    const atualizado = await agendamentosApi.concluir(id);
+    setAgendamentos((prev) => prev.map((a) => (a.id === id ? atualizado : a)));
+    return atualizado;
   }, []);
 
-  const deleteService = useCallback(async (id: number) => {
-    await servicesApi.delete(id);
-    setServices(prev => prev.filter(s => s.id !== id));
-  }, []);
+  useEffect(() => { fetchAll(dataFiltro); }, [fetchAll, dataFiltro]);
 
-  useEffect(() => {
-    fetchServices();
-  }, [fetchServices]);
-
-  return {
-    services,
-    loading,
-    error,
-    refetch: fetchServices,
-    createService,
-    updateService,
-    toggleServiceActive,
-    deleteService,
-  };
-}
-
-export function useCategories() {
-  return useApi<string[]>(() => servicesApi.getCategories(), []);
+  return { agendamentos, total, loading, error, refetch: fetchAll, criar, cancelar, concluir };
 }
 
 // ============================================================================
-// APPOINTMENTS HOOKS
+// EMPRESA
 // ============================================================================
 
-export function useAppointments() {
-  const [appointments, setAppointments] = useState<Appointment[]>([]);
+export function useEmpresa() {
+  const [empresa, setEmpresa] = useState<Empresa | null>(null);
+  const [funcionarios, setFuncionarios] = useState<FuncionarioEmpresaItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
 
-  const fetchAppointments = useCallback(async () => {
+  const fetchEmpresa = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await appointmentsApi.getAll();
-      setAppointments(data);
-      setError(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erro ao carregar agendamentos');
+      const [emp, funcs] = await Promise.all([
+        empresaApi.minha(),
+        empresaApi.funcionarios(),
+      ]);
+      setEmpresa(emp);
+      setFuncionarios(funcs);
+    } catch {
+      // silencia — sem empresa criada ainda
     } finally {
       setLoading(false);
     }
   }, []);
 
-  const fetchByDate = useCallback(async (date: string) => {
-    setLoading(true);
-    try {
-      const data = await appointmentsApi.getByDate(date);
-      setAppointments(data);
-      setError(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erro ao carregar agendamentos');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const convidar = useCallback(async (data: { email: string; papel: string }) => {
+    await empresaApi.convidarFuncionario(data);
+    await fetchEmpresa();
+  }, [fetchEmpresa]);
 
-  const fetchByDateRange = useCallback(async (startDate: string, endDate: string) => {
-    setLoading(true);
-    try {
-      const data = await appointmentsApi.getByDateRange(startDate, endDate);
-      setAppointments(data);
-      setError(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erro ao carregar agendamentos');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  useEffect(() => { fetchEmpresa(); }, [fetchEmpresa]);
 
-  const createAppointment = useCallback(async (data: { clientId: number; serviceId: number; date: string; time: string; room: string; notes?: string }) => {
-    const newAppointment = await appointmentsApi.create(data);
-    setAppointments(prev => [...prev, newAppointment]);
-    return newAppointment;
-  }, []);
-
-  const updateAppointment = useCallback(async (id: number, data: Partial<Appointment>) => {
-    const updated = await appointmentsApi.update(id, data);
-    setAppointments(prev => prev.map(a => a.id === id ? updated : a));
-    return updated;
-  }, []);
-
-  const updateAppointmentStatus = useCallback(async (id: number, status: string) => {
-    const updated = await appointmentsApi.updateStatus(id, status);
-    setAppointments(prev => prev.map(a => a.id === id ? updated : a));
-    return updated;
-  }, []);
-
-  const deleteAppointment = useCallback(async (id: number) => {
-    await appointmentsApi.delete(id);
-    setAppointments(prev => prev.filter(a => a.id !== id));
-  }, []);
-
-  useEffect(() => {
-    fetchAppointments();
-  }, [fetchAppointments]);
-
-  return {
-    appointments,
-    loading,
-    error,
-    refetch: fetchAppointments,
-    fetchByDate,
-    fetchByDateRange,
-    createAppointment,
-    updateAppointment,
-    updateAppointmentStatus,
-    deleteAppointment,
-  };
-}
-
-export function useRooms() {
-  return useApi<string[]>(() => appointmentsApi.getRooms(), []);
-}
-
-export function useTimeSlots() {
-  return useApi<string[]>(() => appointmentsApi.getTimeSlots(), []);
-}
-
-// ============================================================================
-// CAMPAIGNS HOOKS
-// ============================================================================
-
-export function useCampaigns() {
-  const [campaigns, setCampaigns] = useState<Campaign[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const fetchCampaigns = useCallback(async () => {
-    setLoading(true);
-    try {
-      const data = await campaignsApi.getAll();
-      setCampaigns(data);
-      setError(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erro ao carregar campanhas');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  const createCampaign = useCallback(async (data: { title: string; message: string; targetAudience: string; scheduledDate?: string }) => {
-    const newCampaign = await campaignsApi.create(data);
-    setCampaigns(prev => [...prev, newCampaign]);
-    return newCampaign;
-  }, []);
-
-  const updateCampaign = useCallback(async (id: number, data: Partial<Campaign>) => {
-    const updated = await campaignsApi.update(id, data);
-    setCampaigns(prev => prev.map(c => c.id === id ? updated : c));
-    return updated;
-  }, []);
-
-  const sendCampaign = useCallback(async (id: number) => {
-    const updated = await campaignsApi.send(id);
-    setCampaigns(prev => prev.map(c => c.id === id ? updated : c));
-    return updated;
-  }, []);
-
-  const deleteCampaign = useCallback(async (id: number) => {
-    await campaignsApi.delete(id);
-    setCampaigns(prev => prev.filter(c => c.id !== id));
-  }, []);
-
-  useEffect(() => {
-    fetchCampaigns();
-  }, [fetchCampaigns]);
-
-  return {
-    campaigns,
-    loading,
-    error,
-    refetch: fetchCampaigns,
-    createCampaign,
-    updateCampaign,
-    sendCampaign,
-    deleteCampaign,
-  };
-}
-
-export function useTargetAudiences() {
-  return useApi<{ value: string; label: string }[]>(() => campaignsApi.getTargetAudiences(), []);
-}
-
-// ============================================================================
-// WHATSAPP HOOKS
-// ============================================================================
-
-export function useWhatsAppKpis() {
-  return useApi<WhatsAppKpis>(() => whatsappApi.getKpis(), []);
-}
-
-export function useWhatsAppContacts() {
-  const [contacts, setContacts] = useState<WhatsAppContact[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const fetchContacts = useCallback(async () => {
-    setLoading(true);
-    try {
-      const data = await whatsappApi.getContacts();
-      setContacts(data);
-      setError(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erro ao carregar contatos');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchContacts();
-  }, [fetchContacts]);
-
-  return { contacts, loading, error, refetch: fetchContacts };
-}
-
-export function useWhatsAppStatus() {
-  return useApi(() => whatsappApi.getStatus(), []);
-}
-
-// ============================================================================
-// CONFIGURATIONS HOOKS
-// ============================================================================
-
-export function useConfigurations() {
-  const [configurations, setConfigurations] = useState<Configuration[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-
-  const fetchConfig = useCallback(async () => {
-    setLoading(true);
-    try {
-      const data = await configurationsApi.getAll();
-      setConfigurations(Array.isArray(data) ? data : []);
-      setError(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erro ao carregar configurações');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  const saveConfiguration = useCallback(async (key: string, value: string) => {
-    setSaving(true);
-    try {
-      const saved = await configurationsApi.save(key, value);
-      setConfigurations(prev => {
-        const existing = prev.findIndex(c => c.key === key);
-        if (existing >= 0) {
-          return prev.map((c, i) => i === existing ? saved : c);
-        }
-        return [...prev, saved];
-      });
-      return saved;
-    } finally {
-      setSaving(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchConfig();
-  }, [fetchConfig]);
-
-  return { configurations, loading, error, saving, refetch: fetchConfig, saveConfiguration };
+  return { empresa, funcionarios, loading, refetch: fetchEmpresa, convidar };
 }

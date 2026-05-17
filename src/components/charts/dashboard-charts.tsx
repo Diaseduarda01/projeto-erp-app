@@ -17,15 +17,14 @@ import {
 } from "recharts";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 
-// Cores do tema Musa
 const COLORS = {
-  gold: "hsl(43, 74%, 49%)",
-  goldLight: "hsl(43, 60%, 70%)",
-  goldDark: "hsl(43, 74%, 35%)",
+  gold: "hsl(221, 83%, 53%)",
+  goldLight: "hsl(221, 83%, 70%)",
+  goldDark: "hsl(221, 83%, 40%)",
   success: "hsl(142, 76%, 36%)",
   warning: "hsl(45, 93%, 47%)",
   danger: "hsl(0, 84%, 60%)",
-  muted: "hsl(0, 0%, 60%)",
+  muted: "hsl(215, 16%, 47%)",
 };
 
 const PIE_COLORS = [COLORS.gold, COLORS.goldLight, COLORS.success, COLORS.warning, COLORS.muted];
@@ -47,7 +46,7 @@ export function RevenueChart({ data, title = "Faturamento", description }: Reven
   return (
     <Card className="shadow-card">
       <CardHeader>
-        <CardTitle className="text-xl font-serif">{title}</CardTitle>
+        <CardTitle className="text-xl ">{title}</CardTitle>
         {description && <CardDescription>{description}</CardDescription>}
       </CardHeader>
       <CardContent>
@@ -105,7 +104,7 @@ export function AppointmentsChart({ data, title = "Agendamentos por Dia", descri
   return (
     <Card className="shadow-card">
       <CardHeader>
-        <CardTitle className="text-xl font-serif">{title}</CardTitle>
+        <CardTitle className="text-xl ">{title}</CardTitle>
         {description && <CardDescription>{description}</CardDescription>}
       </CardHeader>
       <CardContent>
@@ -149,7 +148,7 @@ export function ServiceDistributionChart({ data, title = "Serviços Mais Procura
   return (
     <Card className="shadow-card">
       <CardHeader>
-        <CardTitle className="text-xl font-serif">{title}</CardTitle>
+        <CardTitle className="text-xl ">{title}</CardTitle>
         {description && <CardDescription>{description}</CardDescription>}
       </CardHeader>
       <CardContent>
@@ -203,7 +202,7 @@ export function TrendChart({
   return (
     <Card className="shadow-card">
       <CardHeader>
-        <CardTitle className="text-xl font-serif">{title}</CardTitle>
+        <CardTitle className="text-xl ">{title}</CardTitle>
         {description && <CardDescription>{description}</CardDescription>}
       </CardHeader>
       <CardContent>
@@ -266,7 +265,7 @@ export function ComparisonChart({
   return (
     <Card className="shadow-card">
       <CardHeader>
-        <CardTitle className="text-xl font-serif">{title}</CardTitle>
+        <CardTitle className="text-xl ">{title}</CardTitle>
         {description && <CardDescription>{description}</CardDescription>}
       </CardHeader>
       <CardContent>

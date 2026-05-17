@@ -7,98 +7,81 @@ import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
 } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Label } from "@/components/ui/label";
-import { Badge } from "@/components/ui/badge";
-import { Switch } from "@/components/ui/switch";
 import { Plus, Search, MoreHorizontal, Pencil, Trash2, Clock, DollarSign, Sparkles, Loader2 } from "lucide-react";
-import { useServices, useCategories } from "@/hooks/useApi";
+import { useServicos } from "@/hooks/useApi";
 import { useToast } from "@/hooks/use-toast";
-import type { SpaService } from "@/lib/api";
-
-const defaultCategories = ["Facial", "Corporal", "Massagem", "Depilação", "Estética", "Bem-estar"];
+import type { Servico } from "@/lib/api";
 
 const Servicos = () => {
-  const { services, loading, createService, updateService, toggleServiceActive, deleteService } = useServices();
-  const { data: categories } = useCategories();
+  const { servicos, total, loading, create, update, remove } = useServicos();
   const [searchTerm, setSearchTerm] = useState("");
-  const [filterCategory, setFilterCategory] = useState<string>("all");
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
-  const [editingService, setEditingService] = useState<SpaService | null>(null);
-  const [serviceToDelete, setServiceToDelete] = useState<SpaService | null>(null);
+  const [editingServico, setEditingServico] = useState<Servico | null>(null);
+  const [servicoToDelete, setServicoToDelete] = useState<Servico | null>(null);
   const [saving, setSaving] = useState(false);
   const { toast } = useToast();
 
-  const [formData, setFormData] = useState({
-    name: "", description: "", category: "", duration: 60, price: 0, active: true,
-  });
+  const [formData, setFormData] = useState({ nome: "", descricao: "", duracao: 60, preco: 0 });
 
-  const allCategories = categories || defaultCategories;
+  const filtered = servicos.filter((s) =>
+    s.nome.toLowerCase().includes(searchTerm.toLowerCase())
+  );
 
-  const filteredServices = services.filter((service) => {
-    const matchesSearch = service.name.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesCategory = filterCategory === "all" || service.category === filterCategory;
-    return matchesSearch && matchesCategory;
-  });
-
-  const handleOpenDialog = (service?: SpaService) => {
-    if (service) {
-      setEditingService(service);
-      setFormData({
-        name: service.name, description: service.description || "", category: service.category,
-        duration: service.duration, price: service.price, active: service.active,
-      });
+  const handleOpenDialog = (servico?: Servico) => {
+    if (servico) {
+      setEditingServico(servico);
+      setFormData({ nome: servico.nome, descricao: servico.descricao || "", duracao: servico.duracao, preco: Number(servico.preco) });
     } else {
-      setEditingService(null);
-      setFormData({ name: "", description: "", category: "", duration: 60, price: 0, active: true });
+      setEditingServico(null);
+      setFormData({ nome: "", descricao: "", duracao: 60, preco: 0 });
     }
     setIsDialogOpen(true);
   };
 
-  const handleSaveService = async () => {
+  const handleSave = async () => {
+    if (!formData.nome || formData.duracao < 1 || formData.preco < 0) {
+      toast({ title: "Erro", description: "Preencha nome, duração e preço corretamente.", variant: "destructive" });
+      return;
+    }
     setSaving(true);
     try {
-      if (editingService) {
-        await updateService(editingService.id, formData);
-        toast({ title: "Serviço atualizado", description: "As informações foram salvas." });
+      if (editingServico) {
+        await update(editingServico.id, formData);
+        toast({ title: "Serviço atualizado" });
       } else {
-        await createService(formData);
-        toast({ title: "Serviço criado", description: "O novo serviço foi adicionado." });
+        await create(formData);
+        toast({ title: "Serviço criado" });
       }
       setIsDialogOpen(false);
-    } catch (error) {
+    } catch {
       toast({ title: "Erro", description: "Não foi possível salvar.", variant: "destructive" });
     } finally {
       setSaving(false);
     }
   };
 
-  const handleDeleteService = async () => {
-    if (serviceToDelete) {
-      try {
-        await deleteService(serviceToDelete.id);
-        toast({ title: "Serviço removido", description: "O serviço foi excluído." });
-        setIsDeleteDialogOpen(false);
-        setServiceToDelete(null);
-      } catch (error) {
-        toast({ title: "Erro", description: "Não foi possível remover.", variant: "destructive" });
-      }
-    }
-  };
-
-  const handleToggleActive = async (service: SpaService) => {
+  const handleDelete = async () => {
+    if (!servicoToDelete) return;
     try {
-      await toggleServiceActive(service.id);
-      toast({ title: service.active ? "Serviço desativado" : "Serviço ativado" });
-    } catch (error) {
-      toast({ title: "Erro", description: "Não foi possível alterar.", variant: "destructive" });
+      await remove(servicoToDelete.id);
+      toast({ title: "Serviço removido" });
+      setIsDeleteDialogOpen(false);
+      setServicoToDelete(null);
+    } catch {
+      toast({ title: "Erro", description: "Não foi possível remover (pode estar vinculado a pedidos).", variant: "destructive" });
     }
   };
 
-  const formatPrice = (price: number) => price.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-  const formatDuration = (minutes: number) => minutes >= 60 ? `${Math.floor(minutes / 60)}h${minutes % 60 > 0 ? ` ${minutes % 60}min` : ""}` : `${minutes}min`;
+  const formatPreco = (preco: number) =>
+    Number(preco).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+
+  const formatDuracao = (min: number) =>
+    min >= 60 ? `${Math.floor(min / 60)}h${min % 60 > 0 ? ` ${min % 60}min` : ""}` : `${min}min`;
 
   if (loading) {
     return <div className="flex items-center justify-center h-64"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>;
@@ -108,93 +91,103 @@ const Servicos = () => {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-serif font-medium text-foreground">Serviços</h1>
-          <p className="text-muted-foreground mt-1">Gerencie os serviços oferecidos</p>
+          <h1 className="text-2xl font-semibold text-foreground">Serviços</h1>
+          <p className="text-sm text-muted-foreground mt-1">Gerencie os serviços oferecidos</p>
         </div>
         <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
           <DialogTrigger asChild>
-            <Button variant="gold" onClick={() => handleOpenDialog()}><Plus className="mr-2 h-4 w-4" />Novo Serviço</Button>
+            <Button onClick={() => handleOpenDialog()}>
+              <Plus className="mr-2 h-4 w-4" />Novo Serviço
+            </Button>
           </DialogTrigger>
           <DialogContent className="sm:max-w-md">
             <DialogHeader>
-              <DialogTitle className="font-serif">{editingService ? "Editar Serviço" : "Novo Serviço"}</DialogTitle>
-              <DialogDescription>{editingService ? "Atualize as informações" : "Cadastre um novo serviço"}</DialogDescription>
+              <DialogTitle>{editingServico ? "Editar Serviço" : "Novo Serviço"}</DialogTitle>
+              <DialogDescription>{editingServico ? "Atualize as informações" : "Cadastre um novo serviço"}</DialogDescription>
             </DialogHeader>
             <div className="space-y-4 py-4">
               <div className="space-y-2">
-                <Label>Nome do serviço</Label>
-                <Input placeholder="Ex: Limpeza de Pele" value={formData.name} onChange={(e) => setFormData({ ...formData, name: e.target.value })} />
+                <Label>Nome *</Label>
+                <Input
+                  placeholder="Ex: Limpeza de Pele"
+                  value={formData.nome}
+                  onChange={(e) => setFormData({ ...formData, nome: e.target.value })}
+                />
               </div>
               <div className="space-y-2">
                 <Label>Descrição</Label>
-                <Textarea placeholder="Descreva o serviço" value={formData.description} onChange={(e) => setFormData({ ...formData, description: e.target.value })} rows={3} />
+                <Textarea
+                  placeholder="Descrição do serviço (opcional)"
+                  value={formData.descricao}
+                  onChange={(e) => setFormData({ ...formData, descricao: e.target.value })}
+                  rows={3}
+                />
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label>Categoria</Label>
-                  <Select value={formData.category} onValueChange={(value) => setFormData({ ...formData, category: value })}>
-                    <SelectTrigger><SelectValue placeholder="Selecione" /></SelectTrigger>
-                    <SelectContent>
-                      {allCategories.map((cat) => <SelectItem key={cat} value={cat}>{cat}</SelectItem>)}
-                    </SelectContent>
-                  </Select>
+                  <Label>Duração (min) *</Label>
+                  <Input
+                    type="number"
+                    min={1}
+                    value={formData.duracao}
+                    onChange={(e) => setFormData({ ...formData, duracao: parseInt(e.target.value) || 0 })}
+                  />
                 </div>
                 <div className="space-y-2">
-                  <Label>Duração (min)</Label>
-                  <Input type="number" value={formData.duration} onChange={(e) => setFormData({ ...formData, duration: parseInt(e.target.value) || 0 })} />
+                  <Label>Preço (R$) *</Label>
+                  <Input
+                    type="number"
+                    min={0}
+                    step="0.01"
+                    value={formData.preco}
+                    onChange={(e) => setFormData({ ...formData, preco: parseFloat(e.target.value) || 0 })}
+                  />
                 </div>
-              </div>
-              <div className="space-y-2">
-                <Label>Preço (R$)</Label>
-                <Input type="number" step="0.01" value={formData.price} onChange={(e) => setFormData({ ...formData, price: parseFloat(e.target.value) || 0 })} />
-              </div>
-              <div className="flex items-center justify-between">
-                <Label>Serviço ativo</Label>
-                <Switch checked={formData.active} onCheckedChange={(checked) => setFormData({ ...formData, active: checked })} />
               </div>
             </div>
             <DialogFooter>
               <Button variant="outline" onClick={() => setIsDialogOpen(false)}>Cancelar</Button>
-              <Button variant="gold" onClick={handleSaveService} disabled={saving}>
+              <Button onClick={handleSave} disabled={saving}>
                 {saving && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
-                {editingService ? "Salvar" : "Cadastrar"}
+                {editingServico ? "Salvar" : "Cadastrar"}
               </Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <Card className="shadow-card"><CardContent className="p-6 flex items-center gap-4">
-          <div className="w-12 h-12 bg-primary/10 rounded-lg flex items-center justify-center"><Sparkles className="h-6 w-6 text-primary" /></div>
-          <div><p className="text-2xl font-serif font-medium">{services.length}</p><p className="text-sm text-muted-foreground">Total</p></div>
-        </CardContent></Card>
-        <Card className="shadow-card"><CardContent className="p-6 flex items-center gap-4">
-          <div className="w-12 h-12 bg-green-500/10 rounded-lg flex items-center justify-center"><DollarSign className="h-6 w-6 text-green-500" /></div>
-          <div><p className="text-2xl font-serif font-medium">{services.filter(s => s.active).length}</p><p className="text-sm text-muted-foreground">Ativos</p></div>
-        </CardContent></Card>
-        <Card className="shadow-card"><CardContent className="p-6 flex items-center gap-4">
-          <div className="w-12 h-12 bg-blue-500/10 rounded-lg flex items-center justify-center"><Clock className="h-6 w-6 text-blue-500" /></div>
-          <div><p className="text-2xl font-serif font-medium">{new Set(services.map(s => s.category)).size}</p><p className="text-sm text-muted-foreground">Categorias</p></div>
-        </CardContent></Card>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <Card>
+          <CardContent className="p-6 flex items-center gap-4">
+            <div className="w-10 h-10 bg-primary/10 rounded-lg flex items-center justify-center"><Sparkles className="h-5 w-5 text-primary" /></div>
+            <div><p className="text-2xl font-semibold">{total}</p><p className="text-sm text-muted-foreground">Total de Serviços</p></div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-6 flex items-center gap-4">
+            <div className="w-10 h-10 bg-primary/10 rounded-lg flex items-center justify-center"><Clock className="h-5 w-5 text-primary" /></div>
+            <div>
+              <p className="text-2xl font-semibold">
+                {servicos.length > 0 ? formatDuracao(Math.round(servicos.reduce((a, s) => a + s.duracao, 0) / servicos.length)) : "—"}
+              </p>
+              <p className="text-sm text-muted-foreground">Duração média</p>
+            </div>
+          </CardContent>
+        </Card>
       </div>
 
-      <Card className="shadow-card">
+      <Card>
         <CardHeader>
           <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-center justify-between">
-            <CardTitle className="font-serif">Lista de Serviços</CardTitle>
-            <div className="flex gap-2 w-full sm:w-auto">
-              <div className="relative flex-1 sm:w-48">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                <Input placeholder="Buscar..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className="pl-9" />
-              </div>
-              <Select value={filterCategory} onValueChange={setFilterCategory}>
-                <SelectTrigger className="w-32"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Todas</SelectItem>
-                  {allCategories.map((cat) => <SelectItem key={cat} value={cat}>{cat}</SelectItem>)}
-                </SelectContent>
-              </Select>
+            <CardTitle className="text-base font-semibold">Lista de Serviços</CardTitle>
+            <div className="relative w-full sm:w-56">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <Input
+                placeholder="Buscar..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="pl-9"
+              />
             </div>
           </div>
         </CardHeader>
@@ -203,31 +196,35 @@ const Servicos = () => {
             <TableHeader>
               <TableRow>
                 <TableHead>Serviço</TableHead>
-                <TableHead className="hidden md:table-cell">Categoria</TableHead>
                 <TableHead className="text-center">Duração</TableHead>
                 <TableHead className="text-right">Preço</TableHead>
-                <TableHead className="text-center">Status</TableHead>
                 <TableHead className="w-[50px]"></TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {filteredServices.map((service) => (
-                <TableRow key={service.id}>
+              {filtered.map((servico) => (
+                <TableRow key={servico.id}>
                   <TableCell>
-                    <div><p className="font-medium">{service.name}</p><p className="text-sm text-muted-foreground line-clamp-1">{service.description}</p></div>
+                    <p className="font-medium text-sm">{servico.nome}</p>
+                    {servico.descricao && (
+                      <p className="text-xs text-muted-foreground line-clamp-1">{servico.descricao}</p>
+                    )}
                   </TableCell>
-                  <TableCell className="hidden md:table-cell"><Badge variant="outline">{service.category}</Badge></TableCell>
-                  <TableCell className="text-center">{formatDuration(service.duration)}</TableCell>
-                  <TableCell className="text-right font-medium">{formatPrice(service.price)}</TableCell>
-                  <TableCell className="text-center">
-                    <Switch checked={service.active} onCheckedChange={() => handleToggleActive(service)} />
-                  </TableCell>
+                  <TableCell className="text-center text-sm">{formatDuracao(servico.duracao)}</TableCell>
+                  <TableCell className="text-right font-medium text-sm">{formatPreco(Number(servico.preco))}</TableCell>
                   <TableCell>
                     <DropdownMenu>
-                      <DropdownMenuTrigger asChild><Button variant="ghost" size="icon"><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger>
+                      <DropdownMenuTrigger asChild>
+                        <Button variant="ghost" size="icon"><MoreHorizontal className="h-4 w-4" /></Button>
+                      </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
-                        <DropdownMenuItem onClick={() => handleOpenDialog(service)}><Pencil className="mr-2 h-4 w-4" />Editar</DropdownMenuItem>
-                        <DropdownMenuItem className="text-destructive" onClick={() => { setServiceToDelete(service); setIsDeleteDialogOpen(true); }}>
+                        <DropdownMenuItem onClick={() => handleOpenDialog(servico)}>
+                          <Pencil className="mr-2 h-4 w-4" />Editar
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          className="text-destructive"
+                          onClick={() => { setServicoToDelete(servico); setIsDeleteDialogOpen(true); }}
+                        >
                           <Trash2 className="mr-2 h-4 w-4" />Excluir
                         </DropdownMenuItem>
                       </DropdownMenuContent>
@@ -237,7 +234,9 @@ const Servicos = () => {
               ))}
             </TableBody>
           </Table>
-          {filteredServices.length === 0 && <div className="text-center py-12 text-muted-foreground">Nenhum serviço encontrado</div>}
+          {filtered.length === 0 && (
+            <div className="text-center py-12 text-sm text-muted-foreground">Nenhum serviço encontrado</div>
+          )}
         </CardContent>
       </Card>
 
@@ -245,11 +244,11 @@ const Servicos = () => {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Confirmar Exclusão</DialogTitle>
-            <DialogDescription>Tem certeza que deseja excluir <strong>{serviceToDelete?.name}</strong>?</DialogDescription>
+            <DialogDescription>Tem certeza que deseja excluir <strong>{servicoToDelete?.nome}</strong>?</DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" onClick={() => setIsDeleteDialogOpen(false)}>Cancelar</Button>
-            <Button variant="destructive" onClick={handleDeleteService}>Excluir</Button>
+            <Button variant="destructive" onClick={handleDelete}>Excluir</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

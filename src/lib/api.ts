@@ -1,424 +1,285 @@
-/**
- * Serviço de API centralizado para comunicação com o backend
- */
-
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8080/api';
+import { apiClient } from './api-client';
 
 // ============================================================================
 // TIPOS
 // ============================================================================
 
-export interface Client {
-  id: number;
-  name: string;
-  phone: string;
+export interface LoginResponse {
+  accessToken: string;
+  refreshToken: string | null;
+  funcionario: { id: string; nome: string; email: string };
+  empresaAtual?: { id: string; nome: string; papel: string };
+  empresas?: { id: string; nome: string; papel: string }[];
+  superAdmin?: boolean;
+}
+
+export interface Cliente {
+  id: string;
+  nome: string;
+  telefone: string;
   email: string;
-  notes: string;
-  lastVisit: string | null;
-  totalVisits: number;
+  empresaId: string;
   createdAt: string;
 }
 
-export interface ServiceHistory {
-  id: number;
-  serviceDate: string;
-  serviceName: string;
-  servicePrice: number;
-  status: 'REALIZADO' | 'CANCELADO';
+export interface Servico {
+  id: string;
+  nome: string;
+  descricao?: string;
+  duracao: number;
+  preco: number;
+  empresaId: string;
 }
 
-export interface SpaService {
-  id: number;
-  name: string;
-  description: string;
-  category: string;
-  duration: number;
-  price: number;
-  active: boolean;
+export interface Sala {
+  id: string;
+  nome: string;
+  descricao?: string;
+  empresaId: string;
 }
 
-export interface Appointment {
-  id: number;
-  clientId: number;
-  clientName: string;
-  clientPhone: string;
-  serviceId: number;
-  serviceName: string;
-  servicePrice: number;
-  date: string;
-  time: string;
-  room: string;
-  status: 'PENDENTE' | 'CONFIRMADO' | 'CANCELADO' | 'REALIZADO';
-  notes: string | null;
-}
-
-export interface Campaign {
-  id: number;
-  title: string;
-  message: string;
-  status: 'RASCUNHO' | 'AGENDADA' | 'ENVIADA';
-  targetAudience: string;
-  sentDate: string | null;
-  scheduledDate: string | null;
-  recipients: number;
-  opens: number;
-}
-
-export interface DashboardStats {
-  appointmentsToday: number;
-  totalClients: number;
-  activeConversations: number;
-  confirmationRate: number;
-  pendingAppointments: number;
-  completedToday: number;
-}
-
-export interface WhatsAppContact {
-  id: number;
-  name: string;
-  phone: string;
-  status: 'ATIVO' | 'HUMANO' | 'AGUARDANDO' | 'FINALIZADO';
-  stage: string;
-  lastMessage: string;
-  lastSeen?: string;
-  unread: number;
-  isClient?: boolean;
-}
-
-export interface WhatsAppKpis {
-  contactsInFlow: number;
-  humanAttendance: number;
-  activeConversations: number;
-  finishedToday: number;
-  totalMessages?: number;
-  sentMessages?: number;
-  receivedMessages?: number;
-  activeChats?: number;
-}
-
-export interface WhatsAppStatus {
-  connected: boolean;
-  instanceName: string;
-  phoneNumber?: string;
-  lastSync?: string;
-  qrCode: string | null;
-}
-
-export interface Configuration {
-  key: string;
-  value: string;
-}
-
-export interface LoginRequest {
+export interface Funcionario {
+  id: string;
+  nome: string;
   email: string;
-  password: string;
+  createdAt?: string;
+  papel?: string;
 }
 
-export interface LoginResponse {
-  success: boolean;
-  token: string;
-  user: {
-    id: number;
-    name: string;
-    email: string;
-    role: string;
-  };
+export interface FuncionarioServico {
+  funcionarioId: string;
+  servicoId: string;
+  servico: Servico;
+}
+
+export interface FuncionarioEmpresaItem {
+  funcionario: Funcionario;
+  papel: string;
+}
+
+export type PedidoStatus = 'ABERTO' | 'AGENDADO' | 'CONCLUIDO' | 'CANCELADO';
+export type AgendamentoStatus = 'AGENDADO' | 'CONCLUIDO' | 'CANCELADO';
+
+export interface Pedido {
+  id: string;
+  clienteId: string;
+  empresaId: string;
+  status: PedidoStatus;
+  createdAt: string;
+  cliente?: Cliente;
+  servicos?: { servico: Servico }[];
+  agendamento?: Agendamento;
+}
+
+export interface Agendamento {
+  id: string;
+  pedidoId: string;
+  funcionarioId: string;
+  salaId: string;
+  empresaId: string;
+  data: string;
+  horaInicio: string;
+  horaFim: string;
+  status: AgendamentoStatus;
+  pedido?: { cliente: Cliente; servicos: { servico: Servico }[] };
+  funcionario?: { id: string; nome: string };
+  sala?: Sala;
+}
+
+export interface Empresa {
+  id: string;
+  nome: string;
+  slug: string;
+  plano: string;
+  ativo: boolean;
+}
+
+export interface PaginatedResponse<T> {
+  data: T[];
+  total: number;
+  page: number;
+  limit: number;
 }
 
 // ============================================================================
-// CLIENTE HTTP
-// ============================================================================
-
-class ApiError extends Error {
-  constructor(public status: number, message: string) {
-    super(message);
-    this.name = 'ApiError';
-  }
-}
-
-async function fetchApi<T>(endpoint: string, options?: RequestInit): Promise<T> {
-  const token = localStorage.getItem('auth_token');
-  
-  const headers: HeadersInit = {
-    'Content-Type': 'application/json',
-    ...(token && { Authorization: `Bearer ${token}` }),
-    ...options?.headers,
-  };
-
-  const response = await fetch(`${API_BASE_URL}${endpoint}`, {
-    ...options,
-    headers,
-  });
-
-  if (!response.ok) {
-    const error = await response.text();
-    throw new ApiError(response.status, error || `HTTP error! status: ${response.status}`);
-  }
-
-  // Handle empty responses
-  const text = await response.text();
-  if (!text) return {} as T;
-  
-  return JSON.parse(text);
-}
-
-// ============================================================================
-// AUTH API
+// AUTH
 // ============================================================================
 
 export const authApi = {
-  login: async (email: string, password: string) => {
-    const response = await fetchApi<LoginResponse>('/auth/login', {
-      method: 'POST',
-      body: JSON.stringify({ email, password }),
-    });
-    return response;
-  },
+  login: (email: string, senha: string) =>
+    apiClient.post<LoginResponse>('/auth/login', { email, senha }),
 
-  requestAccess: (data: { name: string; email: string; phone: string }) =>
-    fetchApi<{ message: string }>('/auth/request-access', {
-      method: 'POST',
-      body: JSON.stringify(data),
-    }),
+  logout: (refreshToken: string) =>
+    apiClient.post('/auth/logout', { refreshToken }),
 
-  getCurrentUser: () => 
-    fetchApi<LoginResponse['user']>('/auth/me'),
+  recuperarSenha: (email: string) =>
+    apiClient.post('/auth/recuperar-senha', { email }),
+
+  redefinirSenha: (token: string, novaSenha: string) =>
+    apiClient.post('/auth/redefinir-senha', { token, novaSenha }),
+
+  trocarEmpresa: (empresaId: string) =>
+    apiClient.post<{ accessToken: string; refreshToken: string; empresaAtual: { id: string; nome: string; papel: string } }>(
+      '/auth/trocar-empresa',
+      { empresaId },
+    ),
+
+  verificarEmail: (token: string) =>
+    apiClient.post('/auth/verificar-email', { token }),
+
+  aceitarConvite: (token: string, senha: string, nome?: string) =>
+    apiClient.post<{ empresaNome: string }>('/auth/aceitar-convite', { token, senha, nome }),
+
+  impersonar: (empresaId: string) =>
+    apiClient.post<{ accessToken: string; empresaAtual: { id: string; nome: string; papel: string } }>(
+      `/auth/impersonar/${empresaId}`,
+    ),
 };
 
 // ============================================================================
-// DASHBOARD API
+// CLIENTES
 // ============================================================================
 
-export const dashboardApi = {
-  getStats: () => 
-    fetchApi<DashboardStats>('/dashboard/stats'),
+export const clientesApi = {
+  list: (params?: { page?: number; limit?: number }) =>
+    apiClient.get<PaginatedResponse<Cliente>>('/clientes', params),
 
-  getUpcomingAppointments: () => 
-    fetchApi<Appointment[]>('/dashboard/upcoming-appointments'),
+  get: (id: string) =>
+    apiClient.get<Cliente>(`/clientes/${id}`),
+
+  create: (data: { nome: string; telefone: string; email: string }) =>
+    apiClient.post<Cliente>('/clientes', data),
+
+  update: (id: string, data: Partial<{ nome: string; telefone: string; email: string }>) =>
+    apiClient.put<Cliente>(`/clientes/${id}`, data),
+
+  delete: (id: string) =>
+    apiClient.delete(`/clientes/${id}`),
 };
 
 // ============================================================================
-// CLIENTS API
+// SERVIÇOS
 // ============================================================================
 
-export const clientsApi = {
-  getAll: () => 
-    fetchApi<Client[]>('/clients'),
+export const servicosApi = {
+  list: (params?: { page?: number; limit?: number }) =>
+    apiClient.get<PaginatedResponse<Servico>>('/servicos', params),
 
-  getById: (id: number) => 
-    fetchApi<Client>(`/clients/${id}`),
+  get: (id: string) =>
+    apiClient.get<Servico>(`/servicos/${id}`),
 
-  search: (query: string) => 
-    fetchApi<Client[]>(`/clients/search?q=${encodeURIComponent(query)}`),
+  create: (data: { nome: string; descricao?: string; duracao: number; preco: number }) =>
+    apiClient.post<Servico>('/servicos', data),
 
-  getServiceHistory: (id: number) => 
-    fetchApi<ServiceHistory[]>(`/clients/${id}/service-history`),
+  update: (id: string, data: Partial<{ nome: string; descricao?: string; duracao: number; preco: number }>) =>
+    apiClient.put<Servico>(`/servicos/${id}`, data),
 
-  create: (data: Omit<Client, 'id' | 'createdAt' | 'lastVisit' | 'totalVisits'>) =>
-    fetchApi<Client>('/clients', {
-      method: 'POST',
-      body: JSON.stringify(data),
-    }),
-
-  update: (id: number, data: Partial<Client>) =>
-    fetchApi<Client>(`/clients/${id}`, {
-      method: 'PUT',
-      body: JSON.stringify(data),
-    }),
-
-  delete: (id: number) =>
-    fetchApi<void>(`/clients/${id}`, {
-      method: 'DELETE',
-    }),
+  delete: (id: string) =>
+    apiClient.delete(`/servicos/${id}`),
 };
 
 // ============================================================================
-// SERVICES API
+// SALAS
 // ============================================================================
 
-export const servicesApi = {
-  getAll: () => 
-    fetchApi<SpaService[]>('/services'),
+export const salasApi = {
+  list: (params?: { page?: number; limit?: number }) =>
+    apiClient.get<PaginatedResponse<Sala>>('/salas', params),
 
-  getById: (id: number) => 
-    fetchApi<SpaService>(`/services/${id}`),
+  create: (data: { nome: string; descricao?: string }) =>
+    apiClient.post<Sala>('/salas', data),
 
-  getByCategory: (category: string) => 
-    fetchApi<SpaService[]>(`/services/category/${encodeURIComponent(category)}`),
+  update: (id: string, data: Partial<{ nome: string; descricao?: string }>) =>
+    apiClient.put<Sala>(`/salas/${id}`, data),
 
-  getCategories: () => 
-    fetchApi<string[]>('/categories'),
-
-  create: (data: Omit<SpaService, 'id'>) =>
-    fetchApi<SpaService>('/services', {
-      method: 'POST',
-      body: JSON.stringify(data),
-    }),
-
-  update: (id: number, data: Partial<SpaService>) =>
-    fetchApi<SpaService>(`/services/${id}`, {
-      method: 'PUT',
-      body: JSON.stringify(data),
-    }),
-
-  toggleActive: (id: number) =>
-    fetchApi<SpaService>(`/services/${id}/toggle-active`, {
-      method: 'PATCH',
-    }),
-
-  delete: (id: number) =>
-    fetchApi<void>(`/services/${id}`, {
-      method: 'DELETE',
-    }),
+  delete: (id: string) =>
+    apiClient.delete(`/salas/${id}`),
 };
 
 // ============================================================================
-// APPOINTMENTS API
+// FUNCIONÁRIOS
 // ============================================================================
 
-export const appointmentsApi = {
-  getAll: () => 
-    fetchApi<Appointment[]>('/appointments'),
+export const funcionariosApi = {
+  list: (params?: { page?: number; limit?: number }) =>
+    apiClient.get<PaginatedResponse<Funcionario>>('/funcionarios', params),
 
-  getById: (id: number) => 
-    fetchApi<Appointment>(`/appointments/${id}`),
+  get: (id: string) =>
+    apiClient.get<Funcionario>(`/funcionarios/${id}`),
 
-  getByDate: (date: string) => 
-    fetchApi<Appointment[]>(`/appointments/date/${date}`),
+  create: (data: { nome: string; email: string; senha: string; papel?: string }) =>
+    apiClient.post<Funcionario>('/funcionarios', data),
 
-  getByDateRange: (startDate: string, endDate: string) => 
-    fetchApi<Appointment[]>(`/appointments/range?startDate=${startDate}&endDate=${endDate}`),
+  update: (id: string, data: Partial<{ nome: string; email: string; senha: string }>) =>
+    apiClient.put<Funcionario>(`/funcionarios/${id}`, data),
 
-  getToday: () => 
-    fetchApi<Appointment[]>('/appointments/today'),
+  delete: (id: string) =>
+    apiClient.delete(`/funcionarios/${id}`),
 
-  getByStatus: (status: string) => 
-    fetchApi<Appointment[]>(`/appointments/status/${status}`),
+  listServicos: (id: string) =>
+    apiClient.get<FuncionarioServico[]>(`/funcionarios/${id}/servicos`),
 
-  getRooms: () => 
-    fetchApi<string[]>('/rooms'),
+  addServicos: (id: string, servicoIds: string[]) =>
+    apiClient.post<FuncionarioServico[]>(`/funcionarios/${id}/servicos`, { servicoIds }),
 
-  getTimeSlots: () => 
-    fetchApi<string[]>('/time-slots'),
-
-  create: (data: { clientId: number; serviceId: number; date: string; time: string; room: string; notes?: string }) =>
-    fetchApi<Appointment>('/appointments', {
-      method: 'POST',
-      body: JSON.stringify(data),
-    }),
-
-  update: (id: number, data: Partial<{ clientId: number; serviceId: number; date: string; time: string; room: string; status: string; notes: string }>) =>
-    fetchApi<Appointment>(`/appointments/${id}`, {
-      method: 'PUT',
-      body: JSON.stringify(data),
-    }),
-
-  updateStatus: (id: number, status: string) =>
-    fetchApi<Appointment>(`/appointments/${id}/status?status=${status}`, {
-      method: 'PATCH',
-    }),
-
-  delete: (id: number) =>
-    fetchApi<void>(`/appointments/${id}`, {
-      method: 'DELETE',
-    }),
+  removeServico: (id: string, servicoId: string) =>
+    apiClient.delete(`/funcionarios/${id}/servicos/${servicoId}`),
 };
 
 // ============================================================================
-// CAMPAIGNS API
+// PEDIDOS
 // ============================================================================
 
-export const campaignsApi = {
-  getAll: () => 
-    fetchApi<Campaign[]>('/campaigns'),
-
-  getById: (id: number) => 
-    fetchApi<Campaign>(`/campaigns/${id}`),
-
-  getByStatus: (status: string) => 
-    fetchApi<Campaign[]>(`/campaigns/status/${status}`),
-
-  getTargetAudiences: () => 
-    fetchApi<{ value: string; label: string }[]>('/target-audiences'),
-
-  create: (data: { title: string; message: string; targetAudience: string; scheduledDate?: string }) =>
-    fetchApi<Campaign>('/campaigns', {
-      method: 'POST',
-      body: JSON.stringify(data),
-    }),
-
-  update: (id: number, data: Partial<Campaign>) =>
-    fetchApi<Campaign>(`/campaigns/${id}`, {
-      method: 'PUT',
-      body: JSON.stringify(data),
-    }),
-
-  send: (id: number) =>
-    fetchApi<Campaign>(`/campaigns/${id}/send`, {
-      method: 'POST',
-    }),
-
-  delete: (id: number) =>
-    fetchApi<void>(`/campaigns/${id}`, {
-      method: 'DELETE',
-    }),
+export const pedidosApi = {
+  create: (data: { clienteId: string; servicoIds: string[] }) =>
+    apiClient.post<Pedido>('/pedidos', data),
 };
 
 // ============================================================================
-// WHATSAPP API
+// AGENDAMENTOS
 // ============================================================================
 
-export const whatsappApi = {
-  getKpis: () => 
-    fetchApi<WhatsAppKpis>('/whatsapp/kpis'),
+export const agendamentosApi = {
+  list: (params?: { data?: string; page?: number; limit?: number }) =>
+    apiClient.get<PaginatedResponse<Agendamento>>('/agendamentos', params),
 
-  getContacts: () => 
-    fetchApi<WhatsAppContact[]>('/whatsapp/contacts'),
+  create: (data: { pedidoId: string; funcionarioId: string; salaId: string; data: string; horaInicio: string }) =>
+    apiClient.post<Agendamento>('/agendamentos', data),
 
-  getStatus: () => 
-    fetchApi<WhatsAppStatus>('/whatsapp/status'),
+  cancelar: (id: string) =>
+    apiClient.patch<Agendamento>(`/agendamentos/${id}/cancelar`),
 
-  reconnect: () =>
-    fetchApi<{ success: boolean }>('/whatsapp/reconnect', {
-      method: 'POST',
-    }),
-
-  sendMessage: (phone: string, message: string) =>
-    fetchApi<{ success: boolean }>('/whatsapp/send', {
-      method: 'POST',
-      body: JSON.stringify({ phone, message }),
-    }),
+  concluir: (id: string) =>
+    apiClient.patch<Agendamento>(`/agendamentos/${id}/concluir`),
 };
 
 // ============================================================================
-// CONFIGURATIONS API
+// EMPRESA
 // ============================================================================
 
-export const configurationsApi = {
-  getAll: () => 
-    fetchApi<Configuration[]>('/configurations'),
+export const empresaApi = {
+  minha: () =>
+    apiClient.get<Empresa>('/empresas/minha'),
 
-  getByKey: (key: string) =>
-    fetchApi<Configuration>(`/configurations/${encodeURIComponent(key)}`),
+  funcionarios: () =>
+    apiClient.get<FuncionarioEmpresaItem[]>('/empresas/minha/funcionarios'),
 
-  save: (key: string, value: string) =>
-    fetchApi<Configuration>('/configurations', {
-      method: 'POST',
-      body: JSON.stringify({ key, value }),
-    }),
+  convidarFuncionario: (data: { email: string; papel: string; nome?: string }) =>
+    apiClient.post('/empresas/minha/convidar-funcionario', data),
 
-  saveAll: (configurations: Configuration[]) =>
-    fetchApi<Configuration[]>('/configurations/batch', {
-      method: 'POST',
-      body: JSON.stringify(configurations),
-    }),
+  checkSlug: (slug: string) =>
+    apiClient.get<{ disponivel: boolean }>('/empresas/check-slug', { slug }),
+
+  registrar: (data: { nome: string; slug: string; adminNome: string; adminEmail: string; adminSenha: string }) =>
+    apiClient.post<{ empresa: { id: string; nome: string; slug: string } }>('/empresas/registrar', data),
 };
 
-// ============================================================================
-// SYSTEM API
-// ============================================================================
+export const platformAdminApi = {
+  listEmpresas: () =>
+    apiClient.get<(Empresa & { _count: { funcionarios: number; clientes: number; agendamentos: number } })[]>(
+      '/platform-admin/empresas',
+    ),
 
-export const systemApi = {
-  health: () => 
-    fetchApi<{ status: string; timestamp: string }>('/health'),
+  toggleAtivo: (id: string, ativo: boolean) =>
+    apiClient.patch<Empresa>(`/platform-admin/empresas/${id}/status`, { ativo }),
 };

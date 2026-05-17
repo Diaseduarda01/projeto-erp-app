@@ -55,7 +55,7 @@ export function StatCard({
         <div className="flex items-start justify-between">
           <div className="flex-1">
             <p className="text-sm text-muted-foreground">{title}</p>
-            <p className="text-3xl font-serif font-medium text-foreground mt-1">
+            <p className="text-3xl  font-medium text-foreground mt-1">
               {value}
             </p>
             
