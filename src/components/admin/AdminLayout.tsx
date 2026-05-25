@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Outlet, Link, useLocation } from "react-router-dom";
-import { Calendar, Users, LayoutDashboard, Settings, LogOut, Menu, X, ChevronRight, Sparkles, DoorOpen, UserCog, Building2, ChevronDown, MessageSquare } from "lucide-react";
+import { Calendar, Users, LayoutDashboard, Settings, LogOut, Menu, X, ChevronRight, Sparkles, DoorOpen, UserCog, Building2, ChevronDown, MessageSquare, ListChecks, CalendarCheck2, BarChart3, DollarSign, Package } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { useAuth } from "@/contexts/AuthContext";
@@ -15,6 +15,11 @@ const navItems = [
   { href: "/admin/clientes", icon: Users, label: "Clientes" },
   { href: "/admin/salas", icon: DoorOpen, label: "Salas" },
   { href: "/admin/funcionarios", icon: UserCog, label: "Funcionários" },
+  { href: "/admin/lista-espera", icon: ListChecks, label: "Lista de Espera" },
+  { href: "/admin/disponibilidade", icon: CalendarCheck2, label: "Disponibilidade" },
+  { href: "/admin/relatorios", icon: BarChart3, label: "Relatórios" },
+  { href: "/admin/financeiro", icon: DollarSign, label: "Financeiro" },
+  { href: "/admin/estoque", icon: Package, label: "Estoque" },
   { href: "/admin/chatbot", icon: MessageSquare, label: "Chatbot" },
   { href: "/admin/configuracoes", icon: Settings, label: "Configurações" },
 ];

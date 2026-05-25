@@ -1,7 +1,8 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
@@ -12,22 +13,82 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Label } from "@/components/ui/label";
-import { Search, Plus, Phone, User, MoreHorizontal, Pencil, Trash2, Loader2, ChevronLeft, ChevronRight } from "lucide-react";
-import { useClientes } from "@/hooks/useApi";
+import { Badge } from "@/components/ui/badge";
+import { Search, Plus, Phone, User, MoreHorizontal, Pencil, Trash2, Loader2, ChevronLeft, ChevronRight, History } from "lucide-react";
+import { format, parseISO } from "date-fns";
+import { ptBR } from "date-fns/locale";
+import { useClientes, useClienteHistorico } from "@/hooks/useApi";
 import { useToast } from "@/hooks/use-toast";
 import type { Cliente } from "@/lib/api";
+
+const statusConfig: Record<string, string> = {
+  AGENDADO: "bg-blue-100 text-blue-700",
+  CONCLUIDO: "bg-green-100 text-green-700",
+  CANCELADO: "bg-red-100 text-red-700",
+};
+
+function HistoricoDialog({ cliente, open, onClose }: { cliente: Cliente; open: boolean; onClose: () => void }) {
+  const { historico, loading } = useClienteHistorico(open ? cliente.id : null);
+
+  return (
+    <Dialog open={open} onOpenChange={onClose}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Histórico — {cliente.nome}</DialogTitle>
+          <DialogDescription>Pedidos e agendamentos do cliente</DialogDescription>
+        </DialogHeader>
+        {loading ? (
+          <div className="flex justify-center py-8"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div>
+        ) : historico.length === 0 ? (
+          <p className="text-center text-sm text-muted-foreground py-8">Nenhum registro encontrado</p>
+        ) : (
+          <div className="space-y-3 max-h-96 overflow-y-auto pr-1">
+            {historico.map((pedido: any) => (
+              <div key={pedido.id} className="p-3 rounded-lg border">
+                <div className="flex items-center justify-between mb-1">
+                  <p className="text-xs text-muted-foreground">
+                    {format(parseISO(pedido.createdAt), "dd/MM/yyyy", { locale: ptBR })}
+                  </p>
+                  <Badge className={statusConfig[pedido.agendamento?.status ?? pedido.status] ?? ""}>
+                    {pedido.agendamento?.status ?? pedido.status}
+                  </Badge>
+                </div>
+                <p className="text-sm font-medium">
+                  {pedido.servicos?.map((s: any) => s.servico.nome).join(", ") ?? "—"}
+                </p>
+                {pedido.agendamento && (
+                  <p className="text-xs text-muted-foreground mt-1">
+                    {format(parseISO(pedido.agendamento.data), "dd/MM/yyyy", { locale: ptBR })} às {pedido.agendamento.horaInicio?.substring(11, 16)}
+                  </p>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+        <DialogFooter>
+          <Button onClick={onClose}>Fechar</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 const Clientes = () => {
   const { clientes, total, page, totalPages, loading, goToPage, create, update, remove } = useClientes();
   const [searchTerm, setSearchTerm] = useState("");
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
+  const [isHistoricoOpen, setIsHistoricoOpen] = useState(false);
   const [editingCliente, setEditingCliente] = useState<Cliente | null>(null);
   const [clienteToDelete, setClienteToDelete] = useState<Cliente | null>(null);
+  const [clienteHistorico, setClienteHistorico] = useState<Cliente | null>(null);
   const [saving, setSaving] = useState(false);
   const { toast } = useToast();
 
-  const [formData, setFormData] = useState({ nome: "", telefone: "", email: "" });
+  const [formData, setFormData] = useState({
+    nome: "", telefone: "", email: "",
+    dataNascimento: "", cpf: "", observacoes: "", alergias: "",
+  });
 
   const filtered = clientes.filter(
     (c) =>
@@ -39,10 +100,18 @@ const Clientes = () => {
   const handleOpenDialog = (cliente?: Cliente) => {
     if (cliente) {
       setEditingCliente(cliente);
-      setFormData({ nome: cliente.nome, telefone: cliente.telefone, email: cliente.email });
+      setFormData({
+        nome: cliente.nome,
+        telefone: cliente.telefone,
+        email: cliente.email,
+        dataNascimento: cliente.dataNascimento ?? "",
+        cpf: cliente.cpf ?? "",
+        observacoes: cliente.observacoes ?? "",
+        alergias: cliente.alergias ?? "",
+      });
     } else {
       setEditingCliente(null);
-      setFormData({ nome: "", telefone: "", email: "" });
+      setFormData({ nome: "", telefone: "", email: "", dataNascimento: "", cpf: "", observacoes: "", alergias: "" });
     }
     setIsDialogOpen(true);
   };
@@ -54,11 +123,20 @@ const Clientes = () => {
     }
     setSaving(true);
     try {
+      const payload = {
+        nome: formData.nome,
+        telefone: formData.telefone,
+        email: formData.email,
+        ...(formData.dataNascimento && { dataNascimento: formData.dataNascimento }),
+        ...(formData.cpf && { cpf: formData.cpf }),
+        ...(formData.observacoes && { observacoes: formData.observacoes }),
+        ...(formData.alergias && { alergias: formData.alergias }),
+      };
       if (editingCliente) {
-        await update(editingCliente.id, formData);
+        await update(editingCliente.id, payload);
         toast({ title: "Cliente atualizado" });
       } else {
-        await create(formData);
+        await create(payload as Parameters<typeof create>[0]);
         toast({ title: "Cliente cadastrado" });
       }
       setIsDialogOpen(false);
@@ -111,31 +189,66 @@ const Clientes = () => {
                 {editingCliente ? "Atualize as informações" : "Cadastre um novo cliente"}
               </DialogDescription>
             </DialogHeader>
-            <div className="space-y-4 py-4">
-              <div className="space-y-2">
-                <Label>Nome completo *</Label>
-                <Input
-                  placeholder="Nome do cliente"
-                  value={formData.nome}
-                  onChange={(e) => setFormData({ ...formData, nome: e.target.value })}
-                />
-              </div>
-              <div className="space-y-2">
-                <Label>Telefone *</Label>
-                <Input
-                  placeholder="(11) 99999-9999"
-                  value={formData.telefone}
-                  onChange={(e) => setFormData({ ...formData, telefone: e.target.value })}
-                />
-              </div>
-              <div className="space-y-2">
-                <Label>E-mail</Label>
-                <Input
-                  type="email"
-                  placeholder="email@exemplo.com"
-                  value={formData.email}
-                  onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                />
+            <div className="space-y-4 py-4 max-h-[65vh] overflow-y-auto pr-1">
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2 col-span-2">
+                  <Label>Nome completo *</Label>
+                  <Input
+                    placeholder="Nome do cliente"
+                    value={formData.nome}
+                    onChange={(e) => setFormData({ ...formData, nome: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>Telefone *</Label>
+                  <Input
+                    placeholder="(11) 99999-9999"
+                    value={formData.telefone}
+                    onChange={(e) => setFormData({ ...formData, telefone: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>E-mail</Label>
+                  <Input
+                    type="email"
+                    placeholder="email@exemplo.com"
+                    value={formData.email}
+                    onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>Data de Nascimento</Label>
+                  <Input
+                    type="date"
+                    value={formData.dataNascimento}
+                    onChange={(e) => setFormData({ ...formData, dataNascimento: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>CPF</Label>
+                  <Input
+                    placeholder="000.000.000-00"
+                    value={formData.cpf}
+                    onChange={(e) => setFormData({ ...formData, cpf: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-2 col-span-2">
+                  <Label>Alergias</Label>
+                  <Input
+                    placeholder="Ex: látex, parabenos..."
+                    value={formData.alergias}
+                    onChange={(e) => setFormData({ ...formData, alergias: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-2 col-span-2">
+                  <Label>Observações</Label>
+                  <Textarea
+                    placeholder="Informações adicionais..."
+                    rows={3}
+                    value={formData.observacoes}
+                    onChange={(e) => setFormData({ ...formData, observacoes: e.target.value })}
+                  />
+                </div>
               </div>
             </div>
             <DialogFooter>
@@ -227,6 +340,9 @@ const Clientes = () => {
                         <DropdownMenuItem onClick={() => handleOpenDialog(cliente)}>
                           <Pencil className="mr-2 h-4 w-4" /> Editar
                         </DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => { setClienteHistorico(cliente); setIsHistoricoOpen(true); }}>
+                          <History className="mr-2 h-4 w-4" /> Histórico
+                        </DropdownMenuItem>
                         <DropdownMenuItem
                           className="text-destructive"
                           onClick={() => { setClienteToDelete(cliente); setIsDeleteDialogOpen(true); }}
@@ -287,6 +403,14 @@ const Clientes = () => {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {clienteHistorico && (
+        <HistoricoDialog
+          cliente={clienteHistorico}
+          open={isHistoricoOpen}
+          onClose={() => { setIsHistoricoOpen(false); setClienteHistorico(null); }}
+        />
+      )}
     </div>
   );
 };

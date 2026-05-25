@@ -20,6 +20,7 @@ interface AuthContextValue {
   superAdmin: boolean;
   isAuthenticated: boolean;
   login: (email: string, senha: string) => Promise<LoginResponse>;
+  loginComPayload: (payload: LoginResponse) => void;
   trocarEmpresa: (empresaId: string) => Promise<void>;
   logout: () => void;
 }
@@ -45,8 +46,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [empresas, setEmpresas] = useState<EmpresaItem[]>(stored.empresas);
   const [superAdmin, setSuperAdmin] = useState<boolean>(stored.superAdmin);
 
-  const login = useCallback(async (email: string, senha: string) => {
-    const data = await authApi.login(email, senha);
+  const persistLogin = useCallback((data: LoginResponse) => {
     localStorage.setItem('accessToken', data.accessToken);
     if (data.refreshToken) localStorage.setItem('refreshToken', data.refreshToken);
     localStorage.setItem('user', JSON.stringify(data.funcionario));
@@ -68,9 +68,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setEmpresas(data.empresas ?? []);
       setSuperAdmin(false);
     }
-
-    return data;
   }, []);
+
+  const login = useCallback(async (email: string, senha: string) => {
+    const data = await authApi.login(email, senha);
+    persistLogin(data);
+    return data;
+  }, [persistLogin]);
+
+  const loginComPayload = useCallback((data: LoginResponse) => {
+    persistLogin(data);
+  }, [persistLogin]);
 
   const trocarEmpresa = useCallback(async (empresaId: string) => {
     const data = await authApi.trocarEmpresa(empresaId);
@@ -96,7 +104,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, empresa, empresas, superAdmin, isAuthenticated: !!user, login, trocarEmpresa, logout }}>
+    <AuthContext.Provider value={{ user, empresa, empresas, superAdmin, isAuthenticated: !!user, login, loginComPayload, trocarEmpresa, logout }}>
       {children}
     </AuthContext.Provider>
   );

@@ -4,13 +4,16 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { Switch } from "@/components/ui/switch";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
-import { Loader2, Building, Users, CreditCard, UserPlus } from "lucide-react";
-import { useEmpresa } from "@/hooks/useApi";
+import { Loader2, Building, Users, CreditCard, UserPlus, Clock, Ban, Save, Trash2 } from "lucide-react";
+import { useEmpresa, useHorarioFuncionamento, usePoliticaCancelamento } from "@/hooks/useApi";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
+
+const DIAS_SEMANA = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
 
 const planoLabels: Record<string, string> = {
   BASICO: "Básico",
@@ -30,8 +33,43 @@ const PAPEIS = [
   { value: "ATENDENTE", label: "Atendente" },
 ];
 
+function HorarioDiaRow({
+  dia, diaSemana, ativo, horaAbertura, horaFechamento, onToggle, onSave,
+}: {
+  dia: string;
+  diaSemana: number;
+  ativo: boolean;
+  horaAbertura: string;
+  horaFechamento: string;
+  onToggle: (v: boolean) => void;
+  onSave: (ab: string, fch: string) => void;
+}) {
+  const [ab, setAb] = useState(horaAbertura);
+  const [fch, setFch] = useState(horaFechamento);
+
+  return (
+    <div className="flex flex-wrap items-center gap-3 p-3 bg-muted/40 rounded-lg">
+      <Switch checked={ativo} onCheckedChange={onToggle} />
+      <span className="text-sm font-medium w-20">{dia}</span>
+      {ativo && (
+        <>
+          <Input type="time" value={ab} onChange={(e) => setAb(e.target.value)} className="w-32 h-8 text-sm" />
+          <span className="text-muted-foreground text-sm">até</span>
+          <Input type="time" value={fch} onChange={(e) => setFch(e.target.value)} className="w-32 h-8 text-sm" />
+          <Button size="sm" variant="outline" onClick={() => onSave(ab, fch)}>
+            <Save className="h-3.5 w-3.5" />
+          </Button>
+        </>
+      )}
+      {!ativo && <span className="text-sm text-muted-foreground">Fechado</span>}
+    </div>
+  );
+}
+
 const Configuracoes = () => {
   const { empresa, funcionarios, loading, convidar } = useEmpresa();
+  const { horarios, upsert: upsertHorario, remove: removeHorario } = useHorarioFuncionamento();
+  const { politica, upsert: upsertPolitica, remove: removePolitica } = usePoliticaCancelamento();
   const { user, empresa: empresaAtual } = useAuth();
   const { toast } = useToast();
 
@@ -39,7 +77,67 @@ const Configuracoes = () => {
   const [convitePapel, setConvitePapel] = useState("ATENDENTE");
   const [enviando, setEnviando] = useState(false);
 
+  const [prazoHoras, setPrazoHoras] = useState(String(politica?.prazoMinimoHoras ?? ""));
+  const [multaPerc, setMultaPerc] = useState(String(politica?.multaPercentual ?? ""));
+  const [savingPolitica, setSavingPolitica] = useState(false);
+
   const canConvidar = empresaAtual?.papel === "ADMIN" || empresaAtual?.papel === "GERENTE";
+
+  const handleToggleHorario = async (diaSemana: number, ativo: boolean, horarioAtual?: { horaAbertura: string; horaFechamento: string }) => {
+    try {
+      if (!ativo) {
+        await removeHorario(diaSemana);
+      } else {
+        await upsertHorario(diaSemana, {
+          horaAbertura: horarioAtual?.horaAbertura ?? "08:00",
+          horaFechamento: horarioAtual?.horaFechamento ?? "18:00",
+          ativo: true,
+        });
+      }
+    } catch {
+      toast({ title: "Erro ao atualizar horário", variant: "destructive" });
+    }
+  };
+
+  const handleSaveHorario = async (diaSemana: number, horaAbertura: string, horaFechamento: string) => {
+    try {
+      await upsertHorario(diaSemana, { horaAbertura, horaFechamento, ativo: true });
+      toast({ title: "Horário salvo" });
+    } catch {
+      toast({ title: "Erro ao salvar horário", variant: "destructive" });
+    }
+  };
+
+  const handleSavePolitica = async () => {
+    const prazo = parseInt(prazoHoras, 10);
+    if (isNaN(prazo) || prazo < 0) {
+      toast({ title: "Erro", description: "Prazo mínimo inválido.", variant: "destructive" });
+      return;
+    }
+    setSavingPolitica(true);
+    try {
+      await upsertPolitica({
+        prazoMinimoHoras: prazo,
+        multaPercentual: multaPerc ? parseFloat(multaPerc) : undefined,
+      });
+      toast({ title: "Política salva" });
+    } catch {
+      toast({ title: "Erro ao salvar política", variant: "destructive" });
+    } finally {
+      setSavingPolitica(false);
+    }
+  };
+
+  const handleRemovePolitica = async () => {
+    try {
+      await removePolitica();
+      setPrazoHoras("");
+      setMultaPerc("");
+      toast({ title: "Política removida" });
+    } catch {
+      toast({ title: "Erro ao remover política", variant: "destructive" });
+    }
+  };
 
   const handleConvidar = async () => {
     if (!conviteEmail.trim()) {
@@ -176,6 +274,93 @@ const Configuracoes = () => {
           </CardContent>
         </Card>
       )}
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base font-semibold">
+            <Clock className="h-4 w-4 text-primary" />
+            Horário de Funcionamento
+          </CardTitle>
+          <CardDescription>Configure os dias e horários de atendimento da empresa</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="space-y-2">
+            {DIAS_SEMANA.map((dia, diaSemana) => {
+              const horario = horarios.find((h) => h.diaSemana === diaSemana);
+              const ativo = !!horario;
+              return (
+                <HorarioDiaRow
+                  key={diaSemana}
+                  dia={dia}
+                  diaSemana={diaSemana}
+                  ativo={ativo}
+                  horaAbertura={horario?.horaAbertura ?? "08:00"}
+                  horaFechamento={horario?.horaFechamento ?? "18:00"}
+                  onToggle={(v) => handleToggleHorario(diaSemana, v, horario)}
+                  onSave={(ab, fch) => handleSaveHorario(diaSemana, ab, fch)}
+                />
+              );
+            })}
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base font-semibold">
+            <Ban className="h-4 w-4 text-primary" />
+            Política de Cancelamento
+          </CardTitle>
+          <CardDescription>Defina regras para cancelamentos de agendamentos</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label>Prazo mínimo para cancelar (horas)</Label>
+                <Input
+                  type="number"
+                  min="0"
+                  placeholder="Ex: 24"
+                  value={prazoHoras}
+                  onChange={(e) => setPrazoHoras(e.target.value)}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>Multa por cancelamento tardio (%)</Label>
+                <Input
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="0.1"
+                  placeholder="Ex: 50 (opcional)"
+                  value={multaPerc}
+                  onChange={(e) => setMultaPerc(e.target.value)}
+                />
+              </div>
+            </div>
+            <div className="flex gap-2">
+              <Button onClick={handleSavePolitica} disabled={savingPolitica}>
+                {savingPolitica && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
+                <Save className="h-4 w-4 mr-2" />
+                Salvar Política
+              </Button>
+              {politica && (
+                <Button variant="outline" className="text-destructive" onClick={handleRemovePolitica}>
+                  <Trash2 className="h-4 w-4 mr-2" />
+                  Remover
+                </Button>
+              )}
+            </div>
+            {politica && (
+              <p className="text-xs text-muted-foreground">
+                Atual: cancelamento com no mínimo {politica.prazoMinimoHoras}h de antecedência
+                {politica.multaPercentual ? `, multa de ${politica.multaPercentual}%` : ""}
+              </p>
+            )}
+          </div>
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader>

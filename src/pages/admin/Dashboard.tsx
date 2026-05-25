@@ -1,10 +1,11 @@
 import { useState, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Calendar, Users, Clock, CheckCircle, Loader2 } from "lucide-react";
-import { format } from "date-fns";
+import { Calendar, Users, Clock, CheckCircle, Loader2, Gift, Phone } from "lucide-react";
+import { format, parseISO } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { agendamentosApi, clientesApi, servicosApi } from "@/lib/api";
 import { RevenueChart, AppointmentsChart } from "@/components/charts/dashboard-charts";
+import { useAniversariantes } from "@/hooks/useApi";
 import type { Agendamento } from "@/lib/api";
 
 interface DashboardStats {
@@ -22,6 +23,8 @@ const Dashboard = () => {
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [proximosAgendamentos, setProximosAgendamentos] = useState<Agendamento[]>([]);
   const [loading, setLoading] = useState(true);
+  const mesAtual = new Date().getMonth() + 1;
+  const { aniversariantes, loading: loadingAniv } = useAniversariantes(mesAtual);
 
   useEffect(() => {
     const hoje = format(new Date(), "yyyy-MM-dd");
@@ -179,6 +182,55 @@ const Dashboard = () => {
           </CardContent>
         </Card>
       </div>
+
+      {/* Aniversariantes do mês */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base font-semibold">
+            <Gift className="h-4 w-4 text-primary" />
+            Aniversariantes de {format(new Date(), "MMMM", { locale: ptBR }).replace(/^\w/, (c) => c.toUpperCase())}
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          {loadingAniv ? (
+            <div className="flex justify-center py-6">
+              <Loader2 className="h-5 w-5 animate-spin text-primary" />
+            </div>
+          ) : aniversariantes.length === 0 ? (
+            <p className="text-center text-sm text-muted-foreground py-6">
+              Nenhum aniversariante este mês
+            </p>
+          ) : (
+            <div className="space-y-2">
+              {aniversariantes.map((a) => (
+                <div
+                  key={a.id}
+                  className="flex items-center gap-3 p-3 bg-muted/50 rounded-lg"
+                >
+                  <div className="w-9 h-9 bg-primary/10 rounded-full flex items-center justify-center flex-shrink-0">
+                    <span className="text-xs font-semibold text-primary">
+                      {a.nome.split(" ").map((n) => n[0]).join("").slice(0, 2).toUpperCase()}
+                    </span>
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium truncate">{a.nome}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {format(parseISO(a.dataNascimento), "dd/MM", { locale: ptBR })}
+                    </p>
+                  </div>
+                  <a
+                    href={`tel:${a.telefone}`}
+                    className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
+                  >
+                    <Phone className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">{a.telefone}</span>
+                  </a>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 };

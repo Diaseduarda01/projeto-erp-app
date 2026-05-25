@@ -15,8 +15,19 @@ import { useToast } from "@/hooks/use-toast";
 import {
   Loader2, RefreshCw, Phone, MessageSquare, Wifi, WifiOff,
   UserCheck, Bot, Send, QrCode, Settings, GitBranch, Plus, Trash2, Save,
-  Download, Upload, FileCode2,
+  Download, Upload, FileCode2, RotateCcw, Paperclip, Search, UserCircle,
+  Shield, PhoneOff, MessageSquarePlus,
 } from "lucide-react";
+import { Switch } from "@/components/ui/switch";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
+import {
+  Dialog, DialogContent, DialogDescription, DialogFooter,
+  DialogHeader, DialogTitle,
+} from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
 import { useChatbotWebSocket } from "@/hooks/useChatbotWebSocket";
@@ -27,6 +38,8 @@ import {
   type FlowStep, type StepType, type InputType, type ActionType,
   type FlowTransitionRequest, type Company, type WebhookConfig,
   type InboxEventPayload, type FlowStepImportItem,
+  type WhatsAppSettings, type WhatsAppProfile, type CheckNumberResult,
+  type WhatsAppPrivacy, type WhatsAppChat,
 } from "@/lib/chatbot-api";
 
 // ─── helpers ──────────────────────────────────────────────────────────────────
@@ -132,7 +145,22 @@ function PainelAtendimento({ companyId }: { companyId: string }) {
   const [enviando, setEnviando] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const mediaInputRef = useRef<HTMLInputElement>(null);
   const selectedIdRef = useRef<string | null>(null);
+
+  // ── busca / nova conversa ──────────────────────────────────────────────────
+  const [searchQuery, setSearchQuery] = useState("");
+  const [showNewConvModal, setShowNewConvModal] = useState(false);
+  const [newConvNumber, setNewConvNumber] = useState("");
+  const [newConvTexto, setNewConvTexto] = useState("");
+  const [newConvSending, setNewConvSending] = useState(false);
+  const [chatSearchQuery, setChatSearchQuery] = useState("");
+  const [chatResults, setChatResults] = useState<WhatsAppChat[]>([]);
+  const [searchingChats, setSearchingChats] = useState(false);
+
+  // ── phone check (badge ✓/✗ no HANDOFF) ───────────────────────────────────
+  const [phoneCheckResult, setPhoneCheckResult] = useState<CheckNumberResult | null>(null);
+  const [checkingPhone, setCheckingPhone] = useState(false);
 
   useEffect(() => { selectedIdRef.current = selected?.id ?? null; }, [selected?.id]);
 
@@ -229,12 +257,75 @@ function PainelAtendimento({ companyId }: { companyId: string }) {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
+  // phone check ao selecionar sessão em HANDOFF
+  useEffect(() => {
+    if (!selected || selected.status !== "HANDOFF" || !companyId) {
+      setPhoneCheckResult(null);
+      return;
+    }
+    setCheckingPhone(true);
+    whatsappApi.checkNumber(companyId, selected.phoneNumber)
+      .then(setPhoneCheckResult)
+      .catch(() => setPhoneCheckResult(null))
+      .finally(() => setCheckingPhone(false));
+  }, [selected?.id, selected?.status, companyId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // busca contatos WPP no modal "nova conversa"
+  useEffect(() => {
+    if (!chatSearchQuery.trim() || !companyId) { setChatResults([]); return; }
+    const t = setTimeout(async () => {
+      setSearchingChats(true);
+      try {
+        const res = await whatsappApi.chats(companyId, chatSearchQuery.trim());
+        setChatResults(res);
+      } catch { setChatResults([]); }
+      finally { setSearchingChats(false); }
+    }, 400);
+    return () => clearTimeout(t);
+  }, [chatSearchQuery, companyId]);
+
   // ── Actions ────────────────────────────────────────────────────────────────
 
   const handleSelectSession = (s: SessionSummary) => {
     setSelected(s);
     setMessages([]);
     setTexto("");
+    setPhoneCheckResult(null);
+  };
+
+  const handleEnviarMidia = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !selected) return;
+    e.target.value = "";
+    setEnviando(true);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      await sessionsApi.enviarMidia(selected.id, fd);
+      toast({ title: "Arquivo enviado" });
+    } catch (err: any) {
+      toast({ title: "Erro ao enviar arquivo", description: err.message, variant: "destructive" });
+    } finally {
+      setEnviando(false);
+    }
+  };
+
+  const handleEnviarNovaConv = async () => {
+    if (!newConvNumber.trim() || !newConvTexto.trim()) return;
+    setNewConvSending(true);
+    try {
+      await whatsappApi.enviarMensagemProativa(companyId, newConvNumber.trim(), newConvTexto.trim());
+      toast({ title: "Mensagem enviada!" });
+      setShowNewConvModal(false);
+      setNewConvNumber("");
+      setNewConvTexto("");
+      setChatSearchQuery("");
+      setChatResults([]);
+    } catch (e: any) {
+      toast({ title: "Erro ao enviar", description: e.message, variant: "destructive" });
+    } finally {
+      setNewConvSending(false);
+    }
   };
 
   const handleEnviar = async () => {
@@ -297,39 +388,143 @@ function PainelAtendimento({ companyId }: { companyId: string }) {
                 title={connected ? "Tempo real ativo" : "Reconectando..."}
               />
             </div>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-7 w-7"
-              onClick={fetchSessions}
-              disabled={loadingSessions}
-            >
-              <RefreshCw className={cn("h-4 w-4", loadingSessions && "animate-spin")} />
-            </Button>
+            <div className="flex items-center gap-1">
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-7 w-7"
+                onClick={() => setShowNewConvModal(true)}
+                title="Nova conversa"
+              >
+                <MessageSquarePlus className="h-4 w-4" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-7 w-7"
+                onClick={fetchSessions}
+                disabled={loadingSessions}
+              >
+                <RefreshCw className={cn("h-4 w-4", loadingSessions && "animate-spin")} />
+              </Button>
+            </div>
+          </div>
+          <div className="relative mt-2">
+            <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
+            <Input
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Filtrar sessões..."
+              className="h-8 pl-8 text-xs"
+            />
           </div>
         </CardHeader>
         <Separator />
         <ScrollArea className="flex-1 px-2 py-2">
-          {sessions.length === 0 && !loadingSessions && (
-            <p className="text-xs text-muted-foreground text-center py-6">Nenhuma conversa</p>
-          )}
-          {loadingSessions && sessions.length === 0 && (
-            <div className="flex justify-center py-6">
-              <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
-            </div>
-          )}
-          <div className="space-y-1">
-            {sessions.map((s) => (
-              <SessionItem
-                key={s.id}
-                session={s}
-                selected={selected?.id === s.id}
-                onClick={() => handleSelectSession(s)}
-              />
-            ))}
-          </div>
+          {(() => {
+            const filtered = searchQuery.trim()
+              ? sessions.filter((s) =>
+                  s.phoneNumber.includes(searchQuery.trim()) ||
+                  (s.lastMessage?.text ?? "").toLowerCase().includes(searchQuery.toLowerCase()),
+                )
+              : sessions;
+            if (loadingSessions && sessions.length === 0)
+              return (
+                <div className="flex justify-center py-6">
+                  <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+                </div>
+              );
+            if (filtered.length === 0)
+              return <p className="text-xs text-muted-foreground text-center py-6">Nenhuma conversa</p>;
+            return (
+              <div className="space-y-1">
+                {filtered.map((s) => (
+                  <SessionItem
+                    key={s.id}
+                    session={s}
+                    selected={selected?.id === s.id}
+                    onClick={() => handleSelectSession(s)}
+                  />
+                ))}
+              </div>
+            );
+          })()}
         </ScrollArea>
       </Card>
+
+      {/* Modal nova conversa */}
+      <Dialog open={showNewConvModal} onOpenChange={(o) => { setShowNewConvModal(o); if (!o) { setChatSearchQuery(""); setChatResults([]); } }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Nova conversa</DialogTitle>
+            <DialogDescription>Inicie uma conversa proativa via WhatsApp.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-1">
+              <Label className="text-xs">Buscar contato</Label>
+              <div className="relative">
+                <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
+                <Input
+                  value={chatSearchQuery}
+                  onChange={(e) => setChatSearchQuery(e.target.value)}
+                  placeholder="Nome ou número..."
+                  className="pl-8 text-sm"
+                />
+              </div>
+              {searchingChats && (
+                <div className="flex items-center gap-2 py-1">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />
+                  <span className="text-xs text-muted-foreground">Buscando...</span>
+                </div>
+              )}
+              {chatResults.length > 0 && (
+                <div className="border rounded-md overflow-hidden max-h-36 overflow-y-auto">
+                  {chatResults.map((c) => (
+                    <button
+                      key={c.id}
+                      className="w-full text-left px-3 py-2 text-sm hover:bg-muted/50 flex items-center gap-2 border-b last:border-0"
+                      onClick={() => { setNewConvNumber(c.phoneNumber); setChatSearchQuery(""); setChatResults([]); }}
+                    >
+                      <Phone className="h-3.5 w-3.5 text-muted-foreground flex-shrink-0" />
+                      <span className="flex-1 truncate">{c.pushName ?? c.phoneNumber}</span>
+                      <span className="text-xs text-muted-foreground font-mono">{c.phoneNumber}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs">Número (com DDI e DDD)</Label>
+              <Input
+                value={newConvNumber}
+                onChange={(e) => setNewConvNumber(e.target.value)}
+                placeholder="5511999999999"
+                className="font-mono text-sm"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs">Mensagem</Label>
+              <Textarea
+                value={newConvTexto}
+                onChange={(e) => setNewConvTexto(e.target.value)}
+                placeholder="Digite sua mensagem..."
+                rows={3}
+                className="text-sm resize-none"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowNewConvModal(false)}>Cancelar</Button>
+            <Button
+              onClick={handleEnviarNovaConv}
+              disabled={newConvSending || !newConvNumber.trim() || !newConvTexto.trim()}
+            >
+              {newConvSending ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Send className="h-4 w-4 mr-2" />}
+              Enviar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Chat panel */}
       <Card className="flex-1 flex flex-col overflow-hidden">
@@ -344,12 +539,21 @@ function PainelAtendimento({ companyId }: { companyId: string }) {
           <>
             {/* Header */}
             <div className="flex items-center justify-between px-4 py-3 border-b bg-muted/30 flex-shrink-0">
-              <div className="flex items-center gap-2">
-                <Phone className="h-4 w-4 text-muted-foreground" />
+              <div className="flex items-center gap-2 flex-wrap">
+                <Phone className="h-4 w-4 text-muted-foreground flex-shrink-0" />
                 <span className="text-sm font-medium">{selected.phoneNumber}</span>
                 <Badge variant={statusVariant(selected.status)} className="text-xs">
                   {statusLabel(selected.status)}
                 </Badge>
+                {checkingPhone && <Loader2 className="h-3 w-3 animate-spin text-muted-foreground" />}
+                {!checkingPhone && phoneCheckResult && (
+                  <Badge
+                    variant={phoneCheckResult.exists ? "default" : "destructive"}
+                    className={cn("text-xs", phoneCheckResult.exists && "bg-green-500 hover:bg-green-500")}
+                  >
+                    {phoneCheckResult.exists ? "✓ No WhatsApp" : "✗ Inválido"}
+                  </Badge>
+                )}
               </div>
               <div className="flex items-center gap-2">
                 {!isHandoff ? (
@@ -396,6 +600,23 @@ function PainelAtendimento({ companyId }: { companyId: string }) {
             {/* Send box */}
             {isHandoff && (
               <div className="flex items-end gap-2 px-4 py-3 border-t flex-shrink-0">
+                <input
+                  ref={mediaInputRef}
+                  type="file"
+                  accept="image/*,application/pdf,audio/*"
+                  className="hidden"
+                  onChange={handleEnviarMidia}
+                />
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-10 w-10 flex-shrink-0 text-muted-foreground"
+                  onClick={() => mediaInputRef.current?.click()}
+                  disabled={enviando}
+                  title="Enviar arquivo (imagem, PDF ou áudio)"
+                >
+                  <Paperclip className="h-4 w-4" />
+                </Button>
                 <Textarea
                   value={texto}
                   onChange={(e) => setTexto(e.target.value)}
@@ -432,6 +653,85 @@ function PainelAtendimento({ companyId }: { companyId: string }) {
         )}
       </Card>
     </div>
+  );
+}
+
+// ─── Card Comportamento (usado em PainelWhatsApp) ─────────────────────────────
+
+function CardComportamento({ companyId }: { companyId: string }) {
+  const { toast } = useToast();
+  const [settings, setSettings] = useState<WhatsAppSettings>({ rejectCall: false, msgCall: "", groupsIgnore: false });
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    whatsappApi.getSettings(companyId)
+      .then(setSettings)
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  }, [companyId]);
+
+  const handleSave = async () => {
+    setSaving(true);
+    try {
+      const saved = await whatsappApi.setSettings(companyId, settings);
+      setSettings(saved);
+      toast({ title: "Comportamento salvo" });
+    } catch (e: any) {
+      toast({ title: "Erro ao salvar", description: e.message, variant: "destructive" });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (loading) return null;
+
+  return (
+    <Card>
+      <CardHeader className="pb-3">
+        <CardTitle className="text-sm font-semibold flex items-center gap-2">
+          <PhoneOff className="h-4 w-4" />
+          Comportamento
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <p className="text-sm font-medium">Rejeitar chamadas</p>
+            <p className="text-xs text-muted-foreground">Recusa chamadas de voz/vídeo automaticamente</p>
+          </div>
+          <Switch
+            checked={settings.rejectCall}
+            onCheckedChange={(v) => setSettings((s) => ({ ...s, rejectCall: v }))}
+          />
+        </div>
+        {settings.rejectCall && (
+          <div className="space-y-1">
+            <Label className="text-xs">Mensagem ao rejeitar chamada</Label>
+            <Input
+              value={settings.msgCall}
+              onChange={(e) => setSettings((s) => ({ ...s, msgCall: e.target.value }))}
+              placeholder="Não atendemos por chamadas. Use o chat."
+              className="text-sm"
+            />
+          </div>
+        )}
+        <div className="flex items-center justify-between">
+          <div>
+            <p className="text-sm font-medium">Ignorar grupos</p>
+            <p className="text-xs text-muted-foreground">Não responde a mensagens de grupos</p>
+          </div>
+          <Switch
+            checked={settings.groupsIgnore}
+            onCheckedChange={(v) => setSettings((s) => ({ ...s, groupsIgnore: v }))}
+          />
+        </div>
+        <Button onClick={handleSave} disabled={saving} size="sm" className="w-full">
+          {saving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Save className="h-4 w-4 mr-2" />}
+          Salvar comportamento
+        </Button>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -502,6 +802,19 @@ function PainelWhatsApp({ companyId }: { companyId: string }) {
     }
   };
 
+  const handleRestart = async () => {
+    setConnecting(true);
+    try {
+      await whatsappApi.restart(companyId);
+      toast({ title: "Reiniciando conexão...", description: "Verifique o status em alguns segundos." });
+      setTimeout(fetchStatus, 3000);
+    } catch (e: any) {
+      toast({ title: "Erro ao reiniciar", description: e.message, variant: "destructive" });
+    } finally {
+      setConnecting(false);
+    }
+  };
+
   const doRefreshQr = useCallback(async () => {
     if (!qrCode && state !== "connecting") return;
     setRefreshing(true);
@@ -564,10 +877,21 @@ function PainelWhatsApp({ companyId }: { companyId: string }) {
 
           <div className="flex gap-2">
             {!isOpen ? (
-              <Button onClick={handleConnect} disabled={connecting || !companyId} className="flex-1">
-                {connecting ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
-                Conectar WhatsApp
-              </Button>
+              <>
+                <Button onClick={handleConnect} disabled={connecting || !companyId} className="flex-1">
+                  {connecting ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
+                  Conectar WhatsApp
+                </Button>
+                <Button
+                  variant="outline"
+                  size="icon"
+                  onClick={handleRestart}
+                  disabled={connecting || !companyId}
+                  title="Reiniciar conexão"
+                >
+                  <RotateCcw className="h-4 w-4" />
+                </Button>
+              </>
             ) : (
               <Button
                 variant="destructive"
@@ -625,6 +949,8 @@ function PainelWhatsApp({ companyId }: { companyId: string }) {
           </p>
         </Card>
       )}
+
+      <CardComportamento companyId={companyId} />
     </div>
   );
 }
@@ -1503,17 +1829,213 @@ function PainelSetup({
   );
 }
 
+// ─── Card Perfil WhatsApp ─────────────────────────────────────────────────────
+
+function CardPerfilWhatsApp({ companyId }: { companyId: string }) {
+  const { toast } = useToast();
+  const [profile, setProfile] = useState<WhatsAppProfile>({ name: "", status: "" });
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const photoInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    whatsappApi.getProfile(companyId)
+      .then(setProfile)
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  }, [companyId]);
+
+  const handleSave = async () => {
+    setSaving(true);
+    try {
+      let pictureBase64: string | undefined;
+      if (photoFile) {
+        pictureBase64 = await new Promise<string>((resolve) => {
+          const reader = new FileReader();
+          reader.onload = (e) => resolve((e.target?.result as string).split(",")[1]);
+          reader.readAsDataURL(photoFile);
+        });
+      }
+      const saved = await whatsappApi.updateProfile(companyId, {
+        name: profile.name,
+        status: profile.status,
+        ...(pictureBase64 ? { pictureBase64 } : {}),
+      });
+      setProfile(saved);
+      setPhotoFile(null);
+      toast({ title: "Perfil atualizado" });
+    } catch (e: any) {
+      toast({ title: "Erro ao atualizar perfil", description: e.message, variant: "destructive" });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (loading) return null;
+
+  return (
+    <Card>
+      <CardHeader className="pb-3">
+        <CardTitle className="text-sm font-semibold flex items-center gap-2">
+          <UserCircle className="h-4 w-4" />
+          Perfil do WhatsApp
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {profile.pictureUrl && (
+          <div className="flex justify-center">
+            <img
+              src={profile.pictureUrl}
+              alt="Foto de perfil"
+              className="w-16 h-16 rounded-full object-cover border"
+            />
+          </div>
+        )}
+        <div className="space-y-1">
+          <Label className="text-xs">Nome</Label>
+          <Input
+            value={profile.name}
+            onChange={(e) => setProfile((p) => ({ ...p, name: e.target.value }))}
+            placeholder="Nome do perfil"
+          />
+        </div>
+        <div className="space-y-1">
+          <Label className="text-xs">Bio / Status</Label>
+          <Input
+            value={profile.status}
+            onChange={(e) => setProfile((p) => ({ ...p, status: e.target.value }))}
+            placeholder="Status do WhatsApp"
+          />
+        </div>
+        <div className="space-y-1">
+          <Label className="text-xs">Foto de perfil</Label>
+          <input
+            ref={photoInputRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={(e) => setPhotoFile(e.target.files?.[0] ?? null)}
+          />
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              className="text-xs"
+              onClick={() => photoInputRef.current?.click()}
+            >
+              <Upload className="h-3.5 w-3.5 mr-1.5" />
+              {photoFile ? photoFile.name : "Selecionar imagem"}
+            </Button>
+            {photoFile && (
+              <Button variant="ghost" size="sm" className="text-xs" onClick={() => setPhotoFile(null)}>
+                Remover
+              </Button>
+            )}
+          </div>
+        </div>
+        <Button onClick={handleSave} disabled={saving} size="sm" className="w-full">
+          {saving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Save className="h-4 w-4 mr-2" />}
+          Salvar perfil
+        </Button>
+      </CardContent>
+    </Card>
+  );
+}
+
+// ─── Card Privacidade ─────────────────────────────────────────────────────────
+
+function CardPrivacidade({ companyId }: { companyId: string }) {
+  const { toast } = useToast();
+  const [privacy, setPrivacy] = useState<WhatsAppPrivacy | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    whatsappApi.getPrivacy(companyId)
+      .then(setPrivacy)
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  }, [companyId]);
+
+  const handleSave = async () => {
+    if (!privacy) return;
+    setSaving(true);
+    try {
+      const saved = await whatsappApi.setPrivacy(companyId, privacy);
+      setPrivacy(saved);
+      toast({ title: "Privacidade atualizada" });
+    } catch (e: any) {
+      toast({ title: "Erro ao atualizar privacidade", description: e.message, variant: "destructive" });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (loading || !privacy) return null;
+
+  const options = ["all", "contacts", "contact_blacklist", "none"] as const;
+  const optLabels: Record<string, string> = {
+    all: "Todos", contacts: "Contatos", contact_blacklist: "Exceto bloqueados", none: "Ninguém",
+  };
+
+  const PrivacyRow = ({ field, label }: { field: keyof WhatsAppPrivacy; label: string }) => (
+    <div className="flex items-center justify-between">
+      <span className="text-sm">{label}</span>
+      <Select
+        value={privacy[field]}
+        onValueChange={(v) => setPrivacy((p) => p ? { ...p, [field]: v } : p)}
+      >
+        <SelectTrigger className="w-44 h-8 text-xs">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {options.map((o) => (
+            <SelectItem key={o} value={o}>{optLabels[o] ?? o}</SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
+  );
+
+  return (
+    <Card>
+      <CardHeader className="pb-3">
+        <CardTitle className="text-sm font-semibold flex items-center gap-2">
+          <Shield className="h-4 w-4" />
+          Privacidade
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <PrivacyRow field="profile" label="Foto de perfil" />
+        <PrivacyRow field="status" label="Status" />
+        <PrivacyRow field="last" label="Visto por último" />
+        <PrivacyRow field="online" label="Online" />
+        <PrivacyRow field="readreceipts" label="Confirmação de leitura" />
+        <PrivacyRow field="groupadd" label="Adicionar a grupos" />
+        <Button onClick={handleSave} disabled={saving} size="sm" className="w-full mt-2">
+          {saving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Save className="h-4 w-4 mr-2" />}
+          Salvar privacidade
+        </Button>
+      </CardContent>
+    </Card>
+  );
+}
+
 // ─── Configurações da company existente ───────────────────────────────────────
 
 function PainelConfiguracoes({
   company,
   onUpdated,
+  onDeleted,
 }: {
   company: Company;
   onUpdated: (c: Company) => void;
+  onDeleted?: () => void;
 }) {
   const { toast } = useToast();
   const [saving, setSaving] = useState(false);
+  const [resetting, setResetting] = useState(false);
   const [form, setForm] = useState({
     name: company.name,
     evolutionApiKey: company.evolutionApiKey ?? "",
@@ -1546,6 +2068,19 @@ function PainelConfiguracoes({
       toast({ title: "Erro ao salvar", description: e.message, variant: "destructive" });
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleResetInstance = async () => {
+    setResetting(true);
+    try {
+      await whatsappApi.deleteInstance(company.id);
+      toast({ title: "Instância deletada com sucesso" });
+      onDeleted?.();
+    } catch (e: any) {
+      toast({ title: "Erro ao deletar instância", description: e.message, variant: "destructive" });
+    } finally {
+      setResetting(false);
     }
   };
 
@@ -1606,6 +2141,15 @@ function PainelConfiguracoes({
         </CardContent>
       </Card>
 
+      <Button className="w-full" onClick={handleSave} disabled={saving}>
+        {saving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Save className="h-4 w-4 mr-2" />}
+        Salvar Configurações
+      </Button>
+
+      <CardPerfilWhatsApp companyId={company.id} />
+
+      <CardPrivacidade companyId={company.id} />
+
       <div className="p-3 bg-muted/50 rounded-lg">
         <p className="text-xs text-muted-foreground font-mono break-all">
           <span className="font-sans font-medium text-foreground mr-2">Company ID:</span>
@@ -1613,10 +2157,45 @@ function PainelConfiguracoes({
         </p>
       </div>
 
-      <Button className="w-full" onClick={handleSave} disabled={saving}>
-        {saving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Save className="h-4 w-4 mr-2" />}
-        Salvar Configurações
-      </Button>
+      <Card className="border-destructive/40">
+        <CardHeader className="pb-3">
+          <CardTitle className="text-sm font-semibold text-destructive flex items-center gap-2">
+            <Trash2 className="h-4 w-4" />
+            Zona de Perigo
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-2">
+          <AlertDialog>
+            <AlertDialogTrigger asChild>
+              <Button variant="destructive" size="sm" className="w-full" disabled={resetting}>
+                {resetting ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
+                Resetar instância WhatsApp
+              </Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Resetar instância?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  Isso irá deletar a instância <strong>{company.evolutionInstanceName}</strong> permanentemente.
+                  Use apenas em caso de conta banida ou sessão corrompida. Esta ação não pode ser desfeita.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                <AlertDialogAction
+                  className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                  onClick={handleResetInstance}
+                >
+                  Sim, deletar instância
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+          <p className="text-xs text-muted-foreground">
+            Use apenas em caso de conta banida ou sessão corrompida.
+          </p>
+        </CardContent>
+      </Card>
     </div>
   );
 }
@@ -1700,7 +2279,7 @@ const Chatbot = () => {
           </TabsContent>
 
           <TabsContent value="configuracoes">
-            <PainelConfiguracoes company={company} onUpdated={setCompany} />
+            <PainelConfiguracoes company={company} onUpdated={setCompany} onDeleted={() => setCompany(null)} />
           </TabsContent>
         </Tabs>
       )}

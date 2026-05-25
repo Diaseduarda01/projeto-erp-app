@@ -1,10 +1,13 @@
 import { useState, useEffect, useCallback } from 'react';
 import {
   clientesApi, servicosApi, salasApi, funcionariosApi,
-  pedidosApi, agendamentosApi, empresaApi,
+  pedidosApi, agendamentosApi, empresaApi, listaEsperaApi,
   type Cliente, type Servico, type Sala, type Funcionario,
   type FuncionarioServico, type Pedido, type Agendamento,
   type Empresa, type FuncionarioEmpresaItem,
+  type HorarioTrabalho, type BloqueioAgenda, type DisponibilidadeResponse,
+  type HorarioFuncionamento, type PoliticaCancelamento,
+  type ListaEspera, type Aniversariante,
 } from '@/lib/api';
 
 // ============================================================================
@@ -312,9 +315,15 @@ export function useAgendamentos(dataFiltro?: string) {
     return atualizado;
   }, []);
 
+  const reagendar = useCallback(async (id: string, data: { data: string; horaInicio: string; salaId?: string; motivoReagendamento?: string }) => {
+    const atualizado = await agendamentosApi.reagendar(id, data);
+    setAgendamentos((prev) => prev.map((a) => (a.id === id ? atualizado : a)));
+    return atualizado;
+  }, []);
+
   useEffect(() => { fetchAll(dataFiltro); }, [fetchAll, dataFiltro]);
 
-  return { agendamentos, total, loading, error, refetch: fetchAll, criar, cancelar, concluir };
+  return { agendamentos, total, loading, error, refetch: fetchAll, criar, cancelar, concluir, reagendar };
 }
 
 // ============================================================================
@@ -350,4 +359,292 @@ export function useEmpresa() {
   useEffect(() => { fetchEmpresa(); }, [fetchEmpresa]);
 
   return { empresa, funcionarios, loading, refetch: fetchEmpresa, convidar };
+}
+
+// ============================================================================
+// HORÁRIOS DE TRABALHO DO FUNCIONÁRIO
+// ============================================================================
+
+export function useFuncionarioHorariosTrabalho(funcionarioId: string | null) {
+  const [horarios, setHorarios] = useState<HorarioTrabalho[]>([]);
+  const [loading, setLoading] = useState(false);
+
+  const fetchHorarios = useCallback(async (id: string) => {
+    setLoading(true);
+    try {
+      const data = await funcionariosApi.listHorariosTrabalho(id);
+      setHorarios(data);
+    } catch {
+      setHorarios([]);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const upsert = useCallback(async (id: string, diaSemana: number, data: { horaInicio: string; horaFim: string }) => {
+    const result = await funcionariosApi.upsertHorarioTrabalho(id, diaSemana, data);
+    setHorarios((prev) => {
+      const idx = prev.findIndex((h) => h.diaSemana === diaSemana);
+      return idx >= 0 ? prev.map((h, i) => (i === idx ? result : h)) : [...prev, result];
+    });
+    return result;
+  }, []);
+
+  const remove = useCallback(async (id: string, diaSemana: number) => {
+    await funcionariosApi.removeHorarioTrabalho(id, diaSemana);
+    setHorarios((prev) => prev.filter((h) => h.diaSemana !== diaSemana));
+  }, []);
+
+  useEffect(() => {
+    if (funcionarioId) fetchHorarios(funcionarioId);
+    else setHorarios([]);
+  }, [funcionarioId, fetchHorarios]);
+
+  return { horarios, loading, refetch: fetchHorarios, upsert, remove };
+}
+
+// ============================================================================
+// BLOQUEIOS DE AGENDA DO FUNCIONÁRIO
+// ============================================================================
+
+export function useFuncionarioBloqueios(funcionarioId: string | null) {
+  const [bloqueios, setBloqueios] = useState<BloqueioAgenda[]>([]);
+  const [loading, setLoading] = useState(false);
+
+  const fetchBloqueios = useCallback(async (id: string) => {
+    setLoading(true);
+    try {
+      const data = await funcionariosApi.listBloqueios(id);
+      setBloqueios(data);
+    } catch {
+      setBloqueios([]);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const create = useCallback(async (id: string, data: { data: string; horaInicio?: string; horaFim?: string; motivo?: string }) => {
+    const novo = await funcionariosApi.createBloqueio(id, data);
+    setBloqueios((prev) => [...prev, novo]);
+    return novo;
+  }, []);
+
+  const remove = useCallback(async (id: string, bloqueioId: string) => {
+    await funcionariosApi.removeBloqueio(id, bloqueioId);
+    setBloqueios((prev) => prev.filter((b) => b.id !== bloqueioId));
+  }, []);
+
+  useEffect(() => {
+    if (funcionarioId) fetchBloqueios(funcionarioId);
+    else setBloqueios([]);
+  }, [funcionarioId, fetchBloqueios]);
+
+  return { bloqueios, loading, refetch: fetchBloqueios, create, remove };
+}
+
+// ============================================================================
+// DISPONIBILIDADE DO FUNCIONÁRIO
+// ============================================================================
+
+export function useFuncionarioDisponibilidade(funcionarioId: string | null, data: string) {
+  const [disponibilidade, setDisponibilidade] = useState<DisponibilidadeResponse | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  const fetchDisponibilidade = useCallback(async (id: string, d: string) => {
+    if (!d) return;
+    setLoading(true);
+    try {
+      const result = await funcionariosApi.disponibilidade(id, d);
+      setDisponibilidade(result);
+    } catch {
+      setDisponibilidade(null);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (funcionarioId && data) fetchDisponibilidade(funcionarioId, data);
+    else setDisponibilidade(null);
+  }, [funcionarioId, data, fetchDisponibilidade]);
+
+  return { disponibilidade, loading, refetch: fetchDisponibilidade };
+}
+
+// ============================================================================
+// HORÁRIO DE FUNCIONAMENTO DA EMPRESA
+// ============================================================================
+
+export function useHorarioFuncionamento() {
+  const [horarios, setHorarios] = useState<HorarioFuncionamento[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const fetchHorarios = useCallback(async () => {
+    setLoading(true);
+    try {
+      const data = await empresaApi.listHorarioFuncionamento();
+      setHorarios(data);
+    } catch {
+      setHorarios([]);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const upsert = useCallback(async (diaSemana: number, data: { horaAbertura: string; horaFechamento: string; ativo?: boolean }) => {
+    const result = await empresaApi.upsertHorarioFuncionamento(diaSemana, data);
+    setHorarios((prev) => {
+      const idx = prev.findIndex((h) => h.diaSemana === diaSemana);
+      return idx >= 0 ? prev.map((h, i) => (i === idx ? result : h)) : [...prev, result];
+    });
+    return result;
+  }, []);
+
+  const remove = useCallback(async (diaSemana: number) => {
+    await empresaApi.removeHorarioFuncionamento(diaSemana);
+    setHorarios((prev) => prev.filter((h) => h.diaSemana !== diaSemana));
+  }, []);
+
+  useEffect(() => { fetchHorarios(); }, [fetchHorarios]);
+
+  return { horarios, loading, refetch: fetchHorarios, upsert, remove };
+}
+
+// ============================================================================
+// POLÍTICA DE CANCELAMENTO
+// ============================================================================
+
+export function usePoliticaCancelamento() {
+  const [politica, setPolitica] = useState<PoliticaCancelamento | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  const fetchPolitica = useCallback(async () => {
+    setLoading(true);
+    try {
+      const data = await empresaApi.getPoliticaCancelamento();
+      setPolitica(data);
+    } catch {
+      setPolitica(null);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const upsert = useCallback(async (data: { prazoMinimoHoras: number; multaPercentual?: number }) => {
+    const result = await empresaApi.upsertPoliticaCancelamento(data);
+    setPolitica(result);
+    return result;
+  }, []);
+
+  const remove = useCallback(async () => {
+    await empresaApi.removePoliticaCancelamento();
+    setPolitica(null);
+  }, []);
+
+  useEffect(() => { fetchPolitica(); }, [fetchPolitica]);
+
+  return { politica, loading, refetch: fetchPolitica, upsert, remove };
+}
+
+// ============================================================================
+// LISTA DE ESPERA
+// ============================================================================
+
+export function useListaEspera(apenasNaoAtendidas = true) {
+  const [lista, setLista] = useState<ListaEspera[]>([]);
+  const [total, setTotal] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const fetchAll = useCallback(async (atendida?: boolean) => {
+    setLoading(true);
+    try {
+      const res = await listaEsperaApi.list({ atendida, limit: 100 });
+      setLista(res.data);
+      setTotal(res.total);
+      setError(null);
+    } catch {
+      setError('Erro ao carregar lista de espera');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const create = useCallback(async (data: { clienteId: string; servicoId: string; funcionarioId?: string; dataDesejada: string }) => {
+    const novo = await listaEsperaApi.create(data);
+    setLista((prev) => [novo, ...prev]);
+    setTotal((t) => t + 1);
+    return novo;
+  }, []);
+
+  const atender = useCallback(async (id: string) => {
+    const atualizado = await listaEsperaApi.atender(id);
+    setLista((prev) => prev.map((item) => (item.id === id ? atualizado : item)));
+    return atualizado;
+  }, []);
+
+  const remove = useCallback(async (id: string) => {
+    await listaEsperaApi.delete(id);
+    setLista((prev) => prev.filter((item) => item.id !== id));
+    setTotal((t) => t - 1);
+  }, []);
+
+  useEffect(() => {
+    fetchAll(apenasNaoAtendidas ? false : undefined);
+  }, [fetchAll, apenasNaoAtendidas]);
+
+  return { lista, total, loading, error, refetch: fetchAll, create, atender, remove };
+}
+
+// ============================================================================
+// ANIVERSARIANTES
+// ============================================================================
+
+export function useAniversariantes(mes?: number) {
+  const [aniversariantes, setAniversariantes] = useState<Aniversariante[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const fetchAniversariantes = useCallback(async (m?: number) => {
+    setLoading(true);
+    try {
+      const data = await clientesApi.aniversariantes(m);
+      setAniversariantes(data);
+    } catch {
+      setAniversariantes([]);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { fetchAniversariantes(mes); }, [fetchAniversariantes, mes]);
+
+  return { aniversariantes, loading, refetch: fetchAniversariantes };
+}
+
+// ============================================================================
+// HISTÓRICO DO CLIENTE
+// ============================================================================
+
+export function useClienteHistorico(clienteId: string | null) {
+  const [historico, setHistorico] = useState<any[]>([]);
+  const [loading, setLoading] = useState(false);
+
+  const fetchHistorico = useCallback(async (id: string) => {
+    setLoading(true);
+    try {
+      const data = await clientesApi.historico(id);
+      setHistorico(data);
+    } catch {
+      setHistorico([]);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (clienteId) fetchHistorico(clienteId);
+    else setHistorico([]);
+  }, [clienteId, fetchHistorico]);
+
+  return { historico, loading, refetch: fetchHistorico };
 }

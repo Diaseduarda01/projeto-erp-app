@@ -13,7 +13,7 @@ import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Plus, MoreHorizontal, Calendar as CalendarIcon, Clock, User, Check,
-  ChevronLeft, ChevronRight, Loader2, LayoutGrid,
+  ChevronLeft, ChevronRight, Loader2, LayoutGrid, RefreshCw,
 } from "lucide-react";
 import {
   format, startOfMonth, endOfMonth, eachDayOfInterval, isSameDay, isSameMonth,
@@ -31,8 +31,10 @@ const statusConfig = {
   CANCELADO: { label: "Cancelado", color: "bg-red-100 text-red-700 border-red-200" },
 };
 
-function formatHora(iso: string) {
-  return iso?.substring(11, 16) ?? "--";
+function formatHora(hora: string) {
+  if (!hora) return "--";
+  // API já retorna "HH:mm"; garante compatibilidade caso venha ISO completo
+  return hora.length > 5 ? hora.substring(11, 16) : hora;
 }
 
 const HORARIOS = ["08:00","09:00","10:00","11:00","12:00","13:00","14:00","15:00","16:00","17:00","18:00","19:00"];
@@ -49,7 +51,7 @@ const agendamentoSchema = z.object({
 type AgendamentoFormData = z.infer<typeof agendamentoSchema>;
 
 const Agendamentos = () => {
-  const { agendamentos, loading, criar, cancelar, concluir } = useAgendamentos();
+  const { agendamentos, loading, criar, cancelar, concluir, reagendar } = useAgendamentos();
   const { clientes } = useClientes();
   const { servicos } = useServicos();
   const { salas } = useSalas();
@@ -58,7 +60,11 @@ const Agendamentos = () => {
   const [selectedDate, setSelectedDate] = useState<Date>(new Date());
   const [currentMonth, setCurrentMonth] = useState<Date>(new Date());
   const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [isReagendarOpen, setIsReagendarOpen] = useState(false);
+  const [agendamentoReagendar, setAgendamentoReagendar] = useState<Agendamento | null>(null);
+  const [reagendarData, setReagendarData] = useState({ data: "", horaInicio: "", motivoReagendamento: "" });
   const [saving, setSaving] = useState(false);
+  const [savingReagendar, setSavingReagendar] = useState(false);
   const [viewMode, setViewMode] = useState<"calendar" | "list">("calendar");
   const { toast } = useToast();
 
@@ -89,7 +95,7 @@ const Agendamentos = () => {
   const agendamentosByDate = useMemo(() => {
     const map = new Map<string, Agendamento[]>();
     agendamentos.forEach((a) => {
-      const key = a.data;
+      const key = a.data.split('T')[0];
       if (!map.has(key)) map.set(key, []);
       map.get(key)!.push(a);
     });
@@ -101,7 +107,7 @@ const Agendamentos = () => {
   }, [selectedDate, agendamentosByDate]);
 
   const stats = useMemo(() => ({
-    hoje: agendamentos.filter((a) => a.data === format(new Date(), "yyyy-MM-dd")).length,
+    hoje: agendamentos.filter((a) => a.data.split('T')[0] === format(new Date(), "yyyy-MM-dd")).length,
     agendados: agendamentos.filter((a) => a.status === "AGENDADO").length,
     concluidos: agendamentos.filter((a) => a.status === "CONCLUIDO").length,
   }), [agendamentos]);
@@ -149,6 +155,33 @@ const Agendamentos = () => {
   const handleOpenDialog = () => {
     reset({ clienteId: "", servicoId: "", funcionarioId: "", salaId: "", data: format(selectedDate, "yyyy-MM-dd"), horaInicio: "" });
     setIsDialogOpen(true);
+  };
+
+  const handleOpenReagendar = (apt: Agendamento) => {
+    setAgendamentoReagendar(apt);
+    setReagendarData({ data: apt.data, horaInicio: apt.horaInicio ?? "", motivoReagendamento: "" });
+    setIsReagendarOpen(true);
+  };
+
+  const handleReagendar = async () => {
+    if (!agendamentoReagendar || !reagendarData.data || !reagendarData.horaInicio) {
+      toast({ title: "Informe data e horário", variant: "destructive" });
+      return;
+    }
+    setSavingReagendar(true);
+    try {
+      await reagendar(agendamentoReagendar.id, {
+        data: reagendarData.data,
+        horaInicio: reagendarData.horaInicio,
+        motivoReagendamento: reagendarData.motivoReagendamento || undefined,
+      });
+      toast({ title: "Agendamento reagendado" });
+      setIsReagendarOpen(false);
+    } catch {
+      toast({ title: "Erro ao reagendar", variant: "destructive" });
+    } finally {
+      setSavingReagendar(false);
+    }
   };
 
   if (loading) {
@@ -429,6 +462,9 @@ const Agendamentos = () => {
                                     <DropdownMenuItem onClick={() => handleConcluir(apt.id)}>
                                       <Check className="mr-2 h-4 w-4" />Concluir
                                     </DropdownMenuItem>
+                                    <DropdownMenuItem onClick={() => handleOpenReagendar(apt)}>
+                                      <RefreshCw className="mr-2 h-4 w-4" />Reagendar
+                                    </DropdownMenuItem>
                                     <DropdownMenuItem className="text-destructive" onClick={() => handleCancelar(apt.id)}>
                                       Cancelar
                                     </DropdownMenuItem>
@@ -488,6 +524,9 @@ const Agendamentos = () => {
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end">
                             <DropdownMenuItem onClick={() => handleConcluir(apt.id)}>Concluir</DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => handleOpenReagendar(apt)}>
+                              <RefreshCw className="mr-2 h-4 w-4" />Reagendar
+                            </DropdownMenuItem>
                             <DropdownMenuItem className="text-destructive" onClick={() => handleCancelar(apt.id)}>Cancelar</DropdownMenuItem>
                           </DropdownMenuContent>
                         </DropdownMenu>
@@ -502,6 +541,54 @@ const Agendamentos = () => {
           </Card>
         </TabsContent>
       </Tabs>
+
+      {/* Reagendar dialog */}
+      <Dialog open={isReagendarOpen} onOpenChange={setIsReagendarOpen}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Reagendar</DialogTitle>
+            <DialogDescription>
+              Informe a nova data e horário para {agendamentoReagendar?.pedido?.cliente?.nome}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <Label>Nova data *</Label>
+              <Input
+                type="date"
+                value={reagendarData.data}
+                onChange={(e) => setReagendarData({ ...reagendarData, data: e.target.value })}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>Novo horário *</Label>
+              <Select value={reagendarData.horaInicio} onValueChange={(v) => setReagendarData({ ...reagendarData, horaInicio: v })}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Selecione" />
+                </SelectTrigger>
+                <SelectContent>
+                  {HORARIOS.map((h) => <SelectItem key={h} value={h}>{h}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label>Motivo (opcional)</Label>
+              <Input
+                placeholder="Ex: Solicitação do cliente"
+                value={reagendarData.motivoReagendamento}
+                onChange={(e) => setReagendarData({ ...reagendarData, motivoReagendamento: e.target.value })}
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsReagendarOpen(false)}>Cancelar</Button>
+            <Button onClick={handleReagendar} disabled={savingReagendar}>
+              {savingReagendar && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
+              Reagendar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

@@ -27,6 +27,19 @@ async function chatbotRequest<T>(path: string, options: RequestInit = {}): Promi
   return text ? JSON.parse(text) : undefined;
 }
 
+async function chatbotUpload(path: string, formData: FormData): Promise<void> {
+  const res = await fetch(`${CHATBOT_URL}${path}`, {
+    method: 'POST',
+    headers: { 'X-Internal-Key': CHATBOT_KEY },
+    body: formData,
+  });
+  if (!res.ok) {
+    let msg = `HTTP ${res.status}`;
+    try { const b = await res.json(); msg = b.message || msg; } catch {}
+    throw new ChatbotApiError(res.status, msg);
+  }
+}
+
 // ─── Tipos ────────────────────────────────────────────────────────────────────
 
 export type SessionStatus = 'NEW' | 'ACTIVE' | 'COMPLETED' | 'HANDOFF';
@@ -95,6 +108,9 @@ export const sessionsApi = {
       method: 'POST',
       body: JSON.stringify({ texto }),
     }),
+
+  enviarMidia: (sessionId: string, formData: FormData) =>
+    chatbotUpload(`/api/sessions/${sessionId}/midia`, formData),
 };
 
 // ─── Flow Builder ─────────────────────────────────────────────────────────────
@@ -283,6 +299,38 @@ export const EVOLUTION_EVENTS = [
 
 // ─── WhatsApp ─────────────────────────────────────────────────────────────────
 
+export interface WhatsAppSettings {
+  rejectCall: boolean;
+  msgCall: string;
+  groupsIgnore: boolean;
+}
+
+export interface WhatsAppProfile {
+  name: string;
+  status: string;
+  pictureUrl?: string | null;
+}
+
+export interface CheckNumberResult {
+  exists: boolean;
+  number: string;
+}
+
+export interface WhatsAppPrivacy {
+  readreceipts: string;
+  profile: string;
+  status: string;
+  online: string;
+  last: string;
+  groupadd: string;
+}
+
+export interface WhatsAppChat {
+  id: string;
+  pushName?: string | null;
+  phoneNumber: string;
+}
+
 export const whatsappApi = {
   status: (companyId: string) =>
     chatbotRequest<WhatsAppStatus>(`/api/whatsapp/status?companyId=${companyId}`),
@@ -302,6 +350,56 @@ export const whatsappApi = {
   setWebhook: (companyId: string, body: SetWebhookRequest) =>
     chatbotRequest<WebhookConfig>(`/api/whatsapp/webhook?companyId=${companyId}`, {
       method: 'POST',
+      body: JSON.stringify(body),
+    }),
+
+  restart: (companyId: string) =>
+    chatbotRequest<void>(`/api/whatsapp/restart?companyId=${companyId}`, { method: 'POST' }),
+
+  deleteInstance: (companyId: string) =>
+    chatbotRequest<void>(`/api/whatsapp/instance?companyId=${companyId}`, { method: 'DELETE' }),
+
+  getSettings: (companyId: string) =>
+    chatbotRequest<WhatsAppSettings>(`/api/whatsapp/settings?companyId=${companyId}`),
+
+  setSettings: (companyId: string, body: Partial<WhatsAppSettings>) =>
+    chatbotRequest<WhatsAppSettings>(`/api/whatsapp/settings?companyId=${companyId}`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+
+  checkNumber: (companyId: string, phoneNumber: string) =>
+    chatbotRequest<CheckNumberResult>('/api/whatsapp/check-number', {
+      method: 'POST',
+      body: JSON.stringify({ companyId, phoneNumber }),
+    }),
+
+  getProfile: (companyId: string) =>
+    chatbotRequest<WhatsAppProfile>(`/api/whatsapp/profile?companyId=${companyId}`),
+
+  updateProfile: (companyId: string, body: { name?: string; status?: string; pictureBase64?: string }) =>
+    chatbotRequest<WhatsAppProfile>(`/api/whatsapp/profile?companyId=${companyId}`, {
+      method: 'PUT',
+      body: JSON.stringify(body),
+    }),
+
+  chats: (companyId: string, query?: string) =>
+    chatbotRequest<WhatsAppChat[]>(
+      `/api/whatsapp/chats?companyId=${companyId}${query ? `&q=${encodeURIComponent(query)}` : ''}`,
+    ),
+
+  enviarMensagemProativa: (companyId: string, phoneNumber: string, texto: string) =>
+    chatbotRequest<void>('/api/whatsapp/mensagem', {
+      method: 'POST',
+      body: JSON.stringify({ companyId, phoneNumber, texto }),
+    }),
+
+  getPrivacy: (companyId: string) =>
+    chatbotRequest<WhatsAppPrivacy>(`/api/whatsapp/privacy?companyId=${companyId}`),
+
+  setPrivacy: (companyId: string, body: Partial<WhatsAppPrivacy>) =>
+    chatbotRequest<WhatsAppPrivacy>(`/api/whatsapp/privacy?companyId=${companyId}`, {
+      method: 'PUT',
       body: JSON.stringify(body),
     }),
 };

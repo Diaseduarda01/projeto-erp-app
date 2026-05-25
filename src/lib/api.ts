@@ -20,6 +20,74 @@ export interface Cliente {
   email: string;
   empresaId: string;
   createdAt: string;
+  dataNascimento?: string;
+  cpf?: string;
+  observacoes?: string;
+  alergias?: string;
+}
+
+export interface HorarioTrabalho {
+  id: string;
+  funcionarioId: string;
+  empresaId: string;
+  diaSemana: number;
+  horaInicio: string;
+  horaFim: string;
+}
+
+export interface BloqueioAgenda {
+  id: string;
+  funcionarioId: string;
+  empresaId: string;
+  data: string;
+  horaInicio?: string;
+  horaFim?: string;
+  motivo?: string;
+  createdAt: string;
+}
+
+export interface HorarioFuncionamento {
+  empresaId: string;
+  diaSemana: number;
+  horaAbertura: string;
+  horaFechamento: string;
+  ativo: boolean;
+}
+
+export interface PoliticaCancelamento {
+  id: string;
+  empresaId: string;
+  prazoMinimoHoras: number;
+  multaPercentual?: number;
+}
+
+export interface ListaEspera {
+  id: string;
+  clienteId: string;
+  empresaId: string;
+  servicoId: string;
+  funcionarioId?: string;
+  dataDesejada: string;
+  atendida: boolean;
+  createdAt: string;
+  cliente?: { id: string; nome: string; telefone: string };
+  servico?: { id: string; nome: string };
+  funcionario?: { id: string; nome: string } | null;
+}
+
+export interface DisponibilidadeResponse {
+  data: string;
+  slots: string[];
+  horarioTrabalho?: { inicio: string; fim: string };
+  motivo?: string;
+}
+
+export interface Aniversariante {
+  id: string;
+  nome: string;
+  telefone: string;
+  email: string;
+  dataNascimento: string;
 }
 
 export interface Servico {
@@ -147,14 +215,20 @@ export const clientesApi = {
   get: (id: string) =>
     apiClient.get<Cliente>(`/clientes/${id}`),
 
-  create: (data: { nome: string; telefone: string; email: string }) =>
+  create: (data: Partial<Cliente> & { nome: string; telefone: string; email: string }) =>
     apiClient.post<Cliente>('/clientes', data),
 
-  update: (id: string, data: Partial<{ nome: string; telefone: string; email: string }>) =>
+  update: (id: string, data: Partial<Cliente>) =>
     apiClient.put<Cliente>(`/clientes/${id}`, data),
 
   delete: (id: string) =>
     apiClient.delete(`/clientes/${id}`),
+
+  historico: (id: string) =>
+    apiClient.get<any[]>(`/clientes/${id}/historico`),
+
+  aniversariantes: (mes?: number) =>
+    apiClient.get<Aniversariante[]>('/clientes/aniversariantes', mes ? { mes } : {}),
 };
 
 // ============================================================================
@@ -224,6 +298,27 @@ export const funcionariosApi = {
 
   removeServico: (id: string, servicoId: string) =>
     apiClient.delete(`/funcionarios/${id}/servicos/${servicoId}`),
+
+  listHorariosTrabalho: (id: string) =>
+    apiClient.get<HorarioTrabalho[]>(`/funcionarios/${id}/horarios-trabalho`),
+
+  upsertHorarioTrabalho: (id: string, diaSemana: number, data: { horaInicio: string; horaFim: string }) =>
+    apiClient.put<HorarioTrabalho>(`/funcionarios/${id}/horarios-trabalho/${diaSemana}`, data),
+
+  removeHorarioTrabalho: (id: string, diaSemana: number) =>
+    apiClient.delete(`/funcionarios/${id}/horarios-trabalho/${diaSemana}`),
+
+  listBloqueios: (id: string) =>
+    apiClient.get<BloqueioAgenda[]>(`/funcionarios/${id}/bloqueios`),
+
+  createBloqueio: (id: string, data: { data: string; horaInicio?: string; horaFim?: string; motivo?: string }) =>
+    apiClient.post<BloqueioAgenda>(`/funcionarios/${id}/bloqueios`, data),
+
+  removeBloqueio: (id: string, bloqueioId: string) =>
+    apiClient.delete(`/funcionarios/${id}/bloqueios/${bloqueioId}`),
+
+  disponibilidade: (id: string, data: string) =>
+    apiClient.get<DisponibilidadeResponse>(`/funcionarios/${id}/disponibilidade`, { data }),
 };
 
 // ============================================================================
@@ -251,6 +346,9 @@ export const agendamentosApi = {
 
   concluir: (id: string) =>
     apiClient.patch<Agendamento>(`/agendamentos/${id}/concluir`),
+
+  reagendar: (id: string, data: { data: string; horaInicio: string; salaId?: string; motivoReagendamento?: string }) =>
+    apiClient.patch<Agendamento>(`/agendamentos/${id}/reagendar`, data),
 };
 
 // ============================================================================
@@ -272,6 +370,42 @@ export const empresaApi = {
 
   registrar: (data: { nome: string; slug: string; adminNome: string; adminEmail: string; adminSenha: string }) =>
     apiClient.post<{ empresa: { id: string; nome: string; slug: string } }>('/empresas/registrar', data),
+
+  listHorarioFuncionamento: () =>
+    apiClient.get<HorarioFuncionamento[]>('/empresas/minha/horario-funcionamento'),
+
+  upsertHorarioFuncionamento: (diaSemana: number, data: { horaAbertura: string; horaFechamento: string; ativo?: boolean }) =>
+    apiClient.put<HorarioFuncionamento>(`/empresas/minha/horario-funcionamento/${diaSemana}`, data),
+
+  removeHorarioFuncionamento: (diaSemana: number) =>
+    apiClient.delete(`/empresas/minha/horario-funcionamento/${diaSemana}`),
+
+  getPoliticaCancelamento: () =>
+    apiClient.get<PoliticaCancelamento | null>('/empresas/minha/politica-cancelamento'),
+
+  upsertPoliticaCancelamento: (data: { prazoMinimoHoras: number; multaPercentual?: number }) =>
+    apiClient.put<PoliticaCancelamento>('/empresas/minha/politica-cancelamento', data),
+
+  removePoliticaCancelamento: () =>
+    apiClient.delete('/empresas/minha/politica-cancelamento'),
+};
+
+// ============================================================================
+// LISTA DE ESPERA
+// ============================================================================
+
+export const listaEsperaApi = {
+  list: (params?: { atendida?: boolean; page?: number; limit?: number }) =>
+    apiClient.get<PaginatedResponse<ListaEspera>>('/lista-espera', params as Record<string, unknown>),
+
+  create: (data: { clienteId: string; servicoId: string; funcionarioId?: string; dataDesejada: string }) =>
+    apiClient.post<ListaEspera>('/lista-espera', data),
+
+  atender: (id: string) =>
+    apiClient.patch<ListaEspera>(`/lista-espera/${id}/atender`),
+
+  delete: (id: string) =>
+    apiClient.delete(`/lista-espera/${id}`),
 };
 
 export const platformAdminApi = {

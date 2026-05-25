@@ -24,9 +24,15 @@ const RedefinirSenha = lazy(() => import("./pages/RedefinirSenha"));
 const Cadastro = lazy(() => import("./pages/Cadastro"));
 const AceitarConvite = lazy(() => import("./pages/AceitarConvite"));
 const VerificarEmail = lazy(() => import("./pages/VerificarEmail"));
+const AuthGoogleCallback = lazy(() => import("./pages/AuthGoogleCallback"));
 const PlatformAdminLayout = lazy(() => import("./components/platform-admin/PlatformAdminLayout"));
 const PlatformEmpresas = lazy(() => import("./pages/platform-admin/Empresas"));
 const Chatbot = lazy(() => import("./pages/admin/Chatbot"));
+const ListaEspera = lazy(() => import("./pages/admin/ListaEspera"));
+const Disponibilidade = lazy(() => import("./pages/admin/Disponibilidade"));
+const Relatorios = lazy(() => import("./pages/admin/Relatorios"));
+const Financeiro = lazy(() => import("./pages/admin/Financeiro"));
+const Estoque = lazy(() => import("./pages/admin/Estoque"));
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -71,6 +77,7 @@ const App = () => (
                   <Route path="/cadastro" element={<Cadastro />} />
                   <Route path="/aceitar-convite" element={<AceitarConvite />} />
                   <Route path="/verificar-email" element={<VerificarEmail />} />
+                  <Route path="/auth/google/callback" element={<AuthGoogleCallback />} />
 
                   <Route
                     path="/admin"
@@ -87,7 +94,12 @@ const App = () => (
                     <Route path="salas" element={<Salas />} />
                     <Route path="funcionarios" element={<Funcionarios />} />
                     <Route path="configuracoes" element={<Configuracoes />} />
+                    <Route path="lista-espera" element={<ListaEspera />} />
                     <Route path="chatbot" element={<Chatbot />} />
+                    <Route path="disponibilidade" element={<Disponibilidade />} />
+                    <Route path="relatorios" element={<Relatorios />} />
+                    <Route path="financeiro" element={<Financeiro />} />
+                    <Route path="estoque" element={<Estoque />} />
                   </Route>
 
                   <Route
